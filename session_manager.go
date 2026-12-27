@@ -41,7 +41,7 @@ func (master *SessionController) HandleCommand(comm string) int {
 		}
 		fmt.Fprintln(master.output)
 		break
-	case "add_host":
+	case "add-host":
 		if len(arguments) < 3 {
 			return -1
 		}
