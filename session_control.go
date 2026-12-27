@@ -24,7 +24,8 @@ type Session struct {
 	addedHosts     []Host
 	confirmedHosts map[string]Host
 
-	blockStorage []ExtendedBlock
+	blockStorage       []ExtendedBlock
+	transactionsBuffer Queue[Transaction]
 }
 
 func (sess *Session) Stop() {

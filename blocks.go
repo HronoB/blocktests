@@ -81,7 +81,7 @@ type HashBlock struct {
 type ExtendedBlock struct {
 	HashBlock
 
-	accumulated int64
+	accumulated big.Int
 	previous    *ExtendedBlock
 }
 
