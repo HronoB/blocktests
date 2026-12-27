@@ -1,0 +1,107 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type SessionController struct {
+	session *Session
+
+	input, output *os.File
+}
+
+func (master *SessionController) IsRunning() bool {
+	return master.session.alive != 0
+}
+
+func (master *SessionController) HandleCommand(comm string) int {
+
+	arguments := make([]string, 0)
+	arguments = strings.Split(comm, " ")
+	if len(arguments) == 0 {
+		return -1
+	}
+
+	name := arguments[0]
+
+	switch name {
+	case "exit":
+		master.session.Stop()
+		break
+	case "echo":
+		for i := 0; i < len(arguments); i++ {
+			fmt.Fprintf(master.output, "%s ", arguments[i])
+		}
+		fmt.Fprintln(master.output)
+		break
+	case "add_host":
+		if len(arguments) < 3 {
+			return -1
+		}
+		ip := net.ParseIP(arguments[1])
+		port, _ := strconv.Atoi(arguments[2])
+		master.session.AddHost(ip, port)
+	default:
+		fmt.Fprintf(master.output, "Unknown command: %s\n", name)
+	}
+
+	return 0
+
+}
+
+func (master *SessionController) HandleRequests() {
+
+}
+
+func (master *SessionController) MineBlocks() {
+
+}
+
+func (master *SessionController) MaintainSession() {
+	for master.IsRunning() {
+		productive := master.session.Maintain()
+		if productive == 0 {
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+}
+
+func CreateMaintainedSession(sess *Session, input, output *os.File) SessionController {
+	result := SessionController{session: sess, input: input, output: output}
+	return result
+}
+
+func (master *SessionController) Run() {
+
+	wg := sync.WaitGroup{}
+
+	wg.Go(func() {
+		master.HandleRequests()
+	})
+
+	wg.Go(func() {
+		master.MineBlocks()
+	})
+
+	wg.Go(func() {
+		master.MaintainSession()
+	})
+
+	wg.Go(func() {
+		scanner := bufio.NewScanner(master.input)
+		for master.IsRunning() {
+			scanner.Scan()
+			str := scanner.Text()
+			master.HandleCommand(str)
+		}
+	})
+
+	wg.Wait()
+}
