@@ -21,10 +21,10 @@ type Transaction struct {
 func GetTrxHashV1(trx *Transaction) [32]byte {
 	buffer := make([]byte, 0)
 
-	buffer = append(buffer, trx.sender.n.Bytes()...)
-	buffer = append(buffer, trx.sender.e.Bytes()...)
-	buffer = append(buffer, trx.receiver.n.Bytes()...)
-	buffer = append(buffer, trx.receiver.e.Bytes()...)
+	buffer = append(buffer, trx.sender.Mod.Bytes()...)
+	buffer = append(buffer, trx.sender.Ein.Bytes()...)
+	buffer = append(buffer, trx.receiver.Mod.Bytes()...)
+	buffer = append(buffer, trx.receiver.Ein.Bytes()...)
 
 	buffer = append(buffer, trx.sign.Bytes()...)
 	buffer = append(buffer, trx.created.String()...)

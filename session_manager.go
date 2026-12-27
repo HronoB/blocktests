@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strconv"
@@ -47,7 +48,7 @@ func (master *SessionController) HandleCommand(comm string) int {
 		}
 		ip := net.ParseIP(arguments[1])
 		port, _ := strconv.Atoi(arguments[2])
-		master.session.AddHost(ip, port)
+		master.session.SuggestHost(ip, port)
 	default:
 		fmt.Fprintf(master.output, "Unknown command: %s\n", name)
 	}
@@ -95,9 +96,18 @@ func (master *SessionController) Run() {
 	})
 
 	wg.Go(func() {
+		for master.IsRunning() {
+			io.Copy(master.output, master.session.logReader)
+		}
+	})
+
+	wg.Go(func() {
 		scanner := bufio.NewScanner(master.input)
 		for master.IsRunning() {
-			scanner.Scan()
+			scanRes := scanner.Scan()
+			if !scanRes {
+				break
+			}
 			str := scanner.Text()
 			master.HandleCommand(str)
 		}

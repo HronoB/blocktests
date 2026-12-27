@@ -13,7 +13,7 @@ type PrivateKey struct {
 	e, d   *big.Int
 }
 type PublicKey struct {
-	n, e *big.Int
+	Mod, Ein *big.Int
 }
 
 func (key *PrivateKey) GetPublic() PublicKey {
@@ -25,7 +25,7 @@ func (key *PrivateKey) Sign(digest *big.Int) *big.Int {
 	return BigIntPower(digest, key.d, key.n)
 }
 func (key *PublicKey) Validate(digest, sign *big.Int) int {
-	val := BigIntPower(sign, key.e, key.n)
+	val := BigIntPower(sign, key.Ein, key.Mod)
 	if digest.Cmp(val) == 0 {
 		return 1
 	}
