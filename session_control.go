@@ -78,7 +78,7 @@ func NewSession(port int) *Session {
 	extGenesis := ExtendedBlock{
 		HashBlock:   Genesis,
 		Accumulated: *big.NewInt(0),
-		Previous:    nil,
+		previous:    nil,
 	}
 	result.currentBranch = extGenesis
 	result.blockStorage[extGenesis.CurrHash] = &extGenesis

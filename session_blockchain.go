@@ -180,10 +180,11 @@ func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
 	previous := sess.blockStorage[block.PrevHash]
 
 	accumulatedDiff := big.NewInt(1)
-	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.CurrHash))
+	accumulatedDiff.Lsh(accumulatedDiff, BlockDifficulty(block.CurrHash))
+	accumulatedDiff = accumulatedDiff.Add(accumulatedDiff, &previous.Accumulated)
 	extBlock.Accumulated = *accumulatedDiff
 	extBlock.BlockNumber = previous.BlockNumber + 1
-	extBlock.Previous = sess.blockStorage[block.PrevHash]
+	extBlock.previous = sess.blockStorage[block.PrevHash]
 	extBlock.Status = NotChecked
 
 	sess.blockStorage[extBlock.CurrHash] = &extBlock

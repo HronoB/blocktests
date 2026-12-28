@@ -201,7 +201,7 @@ type ExtendedBlock struct {
 
 	Accumulated big.Int
 	BlockNumber uint64
-	Previous    *ExtendedBlock
+	previous    *ExtendedBlock
 }
 
 func (inner *InnerBlock) ToHashBlock() HashBlock {
@@ -226,6 +226,7 @@ func FindNonce(block *HashBlock, maxAttempts int, rand2 *rand.Rand) int {
 
 		if BlockDifficulty(hsh) >= block.Difficulty {
 			block.Nonce = [32]byte(buffer[32:])
+			block.CurrHash = hsh
 			return 1
 		}
 	}

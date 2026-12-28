@@ -55,19 +55,22 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 	fullBranch := make([][32]byte, 0)
 	for {
 		fullBranch = append(fullBranch, blockPointer)
+		if blockPointer == req.Anchor {
+			break
+		}
 		if slices.Equal(blockPointer[:], Genesis.CurrHash[:]) {
 			w.WriteHeader(http.StatusNotFound)
 			return
-		}
-		if blockPointer == req.Anchor {
-			break
 		}
 		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].PrevHash].CurrHash
 	}
 
 	response := make([]ExtendedBlock, 0)
 	if req.Delta <= 0 {
-		extBlockPointer := sess.currentBranch
+		extBlockPointer := *sess.blockStorage[blockPointer]
+		if extBlockPointer.IsGenesis() {
+			extBlockPointer = sess.currentBranch
+		}
 		for range -req.Delta + 1 {
 			response = append(response, extBlockPointer)
 			if extBlockPointer.IsGenesis() {
@@ -77,8 +80,9 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 		}
 		slices.Reverse(response)
 	} else {
+		slices.Reverse(fullBranch)
 		fullBranch = fullBranch[:min(int64(len(fullBranch)), req.Delta+1)]
-		for i := range req.Delta + 1 {
+		for i := range len(fullBranch) {
 			response = append(response, *sess.blockStorage[fullBranch[i]])
 		}
 	}
@@ -103,8 +107,9 @@ type JsonSystemInfo struct {
 func (sess *Session) RequestSystemInfoHandler(w http.ResponseWriter, r *http.Request) {
 	var result JsonSystemInfo
 	result.ExpectedFee = 100
-	result.MainBranchAccumulated = sess.GetCurrentBranch().Accumulated
-	json.NewEncoder(w).Encode(result)
+	currentBranch := sess.GetCurrentBranch()
+	result.MainBranchAccumulated = currentBranch.Accumulated
+	json.NewEncoder(w).Encode(&result)
 }
 
 type JsonWalletInfo struct {
