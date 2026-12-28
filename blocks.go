@@ -40,6 +40,23 @@ type Transaction struct {
 	Fee uint64
 }
 
+func (trx *Transaction) Equal(other Transaction) int {
+	if trx.Created != other.Created || trx.Sum != other.Sum || trx.Fee != other.Fee {
+		return 0
+	}
+
+	if trx.Sender.Equal(other.Sender) == 0 {
+		return 0
+	}
+	if trx.Receiver.Equal(other.Receiver) == 0 {
+		return 0
+	}
+	if trx.Sign.Cmp(&other.Sign) != 0 {
+		return 0
+	}
+	return 1
+}
+
 func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
 	var result Transaction
 	result.Sender = RewardCoinbase
@@ -192,18 +209,11 @@ type ExtendedBlock struct {
 	previous    *ExtendedBlock
 }
 
-func CreateHashBlock(data []Transaction, prev *HashBlock) HashBlock {
+func (inner *InnerBlock) ToHashBlock() HashBlock {
 	var result HashBlock
-	var inner InnerBlock
 
-	inner.version = "0.1"
-	inner.created = time.Now()
-	inner.difficulty = 20
-	inner.body = data
-	inner.prev_hash = prev.curr_hash
-
-	result.InnerBlock = inner
-	result.digest = GetInnerBlockHashV1(&inner)
+	result.InnerBlock = *inner
+	result.digest = GetInnerBlockHashV1(inner)
 
 	return result
 }

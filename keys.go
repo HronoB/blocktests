@@ -16,6 +16,16 @@ type PublicKey struct {
 	Mod, Ein *big.Int
 }
 
+func (key *PublicKey) Equal(other PublicKey) int {
+	if key.Mod.Cmp(other.Mod) != 0 {
+		return 0
+	}
+	if key.Ein.Cmp(other.Ein) != 0 {
+		return 0
+	}
+	return 1
+}
+
 func (key *PrivateKey) GetPublic() PublicKey {
 	result := PublicKey{big.NewInt(0).Set(key.n), big.NewInt(0).Set(key.e)}
 	return result

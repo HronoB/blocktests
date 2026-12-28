@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -117,6 +119,31 @@ func (sess *Session) ConfirmHost(other *Host) {
 	fmt.Fprintf(sess.logger, "DEBUG added host %s\n", other.GetAddress())
 	sess.globalMutex.Unlock()
 
+}
+
+func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
+	defer sess.globalMutex.Lock()
+	sess.globalMutex.Unlock()
+
+	wg := sync.WaitGroup{}
+	handshakeMutex := sync.Mutex{}
+	for _, host := range sess.confirmedHosts {
+		wg.Go(func() {
+			client := http.Client{Timeout: 200 * time.Millisecond}
+			body, _ := json.Marshal(*ext)
+			for range 3 {
+				_, ok := client.Post(host.GetHttp("/"),
+					"application/json", bytes.NewReader(body))
+				if ok == nil {
+					break
+				}
+				handshakeMutex.Lock()
+				sess.HandshakeHost(&host)
+				handshakeMutex.Unlock()
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func (sess *Session) Maintain() int {

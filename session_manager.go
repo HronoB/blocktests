@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"strconv"
@@ -62,7 +63,26 @@ func (master *SessionController) HandleRequests() {
 }
 
 func (master *SessionController) MineBlocks() {
+	pcg := rand.NewPCG(uint64(time.Now().Nanosecond()), uint64(time.Now().Nanosecond()))
+	rng := rand.New(pcg)
+	for master.IsRunning() {
+		master.session.globalMutex.Lock()
+		toMine := master.session.currentlyMining
+		master.session.globalMutex.Unlock()
 
+		if toMine == nil {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+
+		prepared := toMine.ToHashBlock()
+		found := FindNonce(&prepared, 100_000, rng)
+		if found == 1 {
+			ext := master.session.AddPreValidatedBlock(&prepared)
+			master.session.PropagateOwnBlock(ext)
+		}
+
+	}
 }
 
 func (master *SessionController) MaintainSession() {

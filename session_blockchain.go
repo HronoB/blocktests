@@ -55,6 +55,27 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 	return true
 }
 
+func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
+	if len(block.body) <= 2 {
+		return false
+	}
+	coinB := GetCoinbase(block.blockNumber, block.body[len(block.body)-2].Receiver)
+	feesB := GetFees(block.InnerBlock, block.body[len(block.body)-1].Receiver)
+	if block.body[len(block.body)-2].Equal(coinB) != 1 {
+		return false
+	}
+	if block.body[len(block.body)-1].Equal(feesB) != 1 {
+		return false
+	}
+	for i := range len(block.body) - 2 {
+		valid := ValidateAndApplyTransaction(state, &block.body[i])
+		if !valid {
+			return false
+		}
+	}
+	return true
+}
+
 func (sess *Session) FindEligibleSet(block *InnerBlock) []Transaction {
 	result := make([]Transaction, 0)
 	newBalance := sess.currentBalances.Next()
@@ -107,10 +128,67 @@ func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
 			return false
 		}
 	}
-	return true //todo
+	return true
 }
-func (sess *Session) ConsiderAsNewMain(block ExtendedBlock) {
-	//todo
+func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
+	if block.status == Invalid {
+		return
+	}
+	if block.accumulated.Cmp(&sess.currentBranch.accumulated) <= 0 {
+		return
+	}
+	blockPointer := block.curr_hash
+	chain := make([][32]byte, 0)
+	for {
+		chain = append(chain, blockPointer)
+		fullBlock := sess.blockStorage[blockPointer]
+		if fullBlock.status == Invalid { // (late) todo: Should probably use epoches
+			break
+		}
+		if fullBlock.IsGenesis() {
+			break
+		}
+		blockPointer = fullBlock.prev_hash
+	}
+	if sess.blockStorage[chain[len(chain)-1]].status == Invalid {
+		for i := range len(chain) {
+			sess.blockStorage[chain[i]].status = Invalid
+		}
+		return
+	}
+	var balances SystemBalances
+	balances = NewPersistentMap[PublicKey, uint64]()
+
+	for i := len(chain) - 2; i >= 0; i-- {
+		valid := ValidateAndApplyBlock(&balances, sess.blockStorage[chain[i]])
+		if !valid {
+			sess.blockStorage[chain[i]].status = Invalid
+			return
+		}
+		sess.blockStorage[chain[i]].status = Valid
+	}
+
+	sess.currentBranch = *block
+	sess.currentBalances = balances
+	sess.currentlyMining = nil
+}
+
+func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
+
+	var extBlock ExtendedBlock
+	extBlock.HashBlock = *block
+	previous := sess.blockStorage[block.prev_hash]
+
+	accumulatedDiff := big.NewInt(1)
+	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.curr_hash))
+	extBlock.accumulated = *accumulatedDiff
+	extBlock.blockNumber = previous.blockNumber + 1
+	extBlock.previous = sess.blockStorage[block.prev_hash]
+	extBlock.status = NotChecked
+
+	sess.blockStorage[extBlock.curr_hash] = &extBlock
+
+	return &extBlock
 }
 
 func (sess *Session) ValidateBlock(block HashBlock) {
@@ -124,7 +202,7 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 		return
 	}
 	if _, exists := sess.blockStorage[block.prev_hash]; !exists {
-		return //todo: check if missing parent
+		return // (late) todo: check if missing parent
 	}
 	previous := sess.blockStorage[block.prev_hash]
 	if previous.created.After(block.created) {
@@ -134,18 +212,12 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 		return
 	}
 
-	var extBlock ExtendedBlock
-	extBlock.HashBlock = block
-
-	accumulatedDiff := big.NewInt(1)
-	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.curr_hash))
-	extBlock.accumulated = *accumulatedDiff
-	extBlock.blockNumber = previous.blockNumber + 1
-	extBlock.previous = sess.blockStorage[block.prev_hash]
-	extBlock.status = NotChecked
-
-	sess.blockStorage[extBlock.curr_hash] = &extBlock
+	extBlock := sess.AddPreValidatedBlock(&block)
 
 	sess.ConsiderAsNewMain(extBlock)
+
+}
+
+func SendBlockTo(block HashBlock, host Host) {
 
 }
