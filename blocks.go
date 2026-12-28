@@ -5,31 +5,45 @@ import (
 	"encoding/binary"
 	"math/big"
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
-type Transaction struct {
-	sender   PublicKey
-	receiver PublicKey
-	sign     big.Int
-	created  time.Time
+var (
+	Genesis = HashBlock{
+		version:    "0.0",
+		created:    time.Time{},
+		difficulty: 0,
+		body:       nil,
+		prev_hash:  [32]byte{},
+		digest:     [32]byte{},
+		nonce:      [32]byte{},
+		curr_hash:  [32]byte{},
+	}
+)
 
-	sum uint64
-	fee uint64
+type Transaction struct {
+	Sender   PublicKey
+	Receiver PublicKey
+	Sign     big.Int
+	Created  time.Time
+
+	Sum uint64
+	Fee uint64
 }
 
 func GetTrxHashV1(trx *Transaction) [32]byte {
 	buffer := make([]byte, 0)
 
-	buffer = append(buffer, trx.sender.Mod.Bytes()...)
-	buffer = append(buffer, trx.sender.Ein.Bytes()...)
-	buffer = append(buffer, trx.receiver.Mod.Bytes()...)
-	buffer = append(buffer, trx.receiver.Ein.Bytes()...)
+	buffer = append(buffer, trx.Sender.Mod.Bytes()...)
+	buffer = append(buffer, trx.Sender.Ein.Bytes()...)
+	buffer = append(buffer, trx.Receiver.Mod.Bytes()...)
+	buffer = append(buffer, trx.Receiver.Ein.Bytes()...)
 
-	buffer = append(buffer, trx.sign.Bytes()...)
-	buffer = append(buffer, trx.created.String()...)
-	binary.LittleEndian.AppendUint64(buffer, trx.sum)
-	binary.LittleEndian.AppendUint64(buffer, trx.fee)
+	buffer = append(buffer, trx.Sign.Bytes()...)
+	buffer = append(buffer, trx.Created.String()...)
+	binary.LittleEndian.AppendUint64(buffer, trx.Sum)
+	binary.LittleEndian.AppendUint64(buffer, trx.Fee)
 
 	return sha256.Sum256(buffer)
 }
@@ -76,6 +90,13 @@ type HashBlock struct {
 
 	nonce     [32]byte
 	curr_hash [32]byte
+}
+
+func (block *HashBlock) IsGenesis() bool {
+	if slices.Equal(block.curr_hash[:], Genesis.curr_hash[:]) {
+		return true
+	}
+	return false
 }
 
 type ExtendedBlock struct {

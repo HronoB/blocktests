@@ -1,19 +1,107 @@
 package main
 
-import "net/http"
+import (
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"slices"
+)
 
 func (sess *Session) TransactionHandler(w http.ResponseWriter, r *http.Request) {
+	var req Transaction
 
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		return
+	}
+
+	sess.AppendTransaction(&req)
+
+	w.WriteHeader(http.StatusCreated)
 }
 
 func (sess *Session) MinedBlockHandler(w http.ResponseWriter, r *http.Request) {
+	var req HashBlock
 
+	err := json.NewDecoder(r.Body).Decode(&req)
+
+	if err != nil {
+		return
+	}
+
+	sess.SuggestBlock(&req)
+	w.WriteHeader(http.StatusAccepted)
 }
 
-func (sess *Session) RequestMainBranchHandler(w http.ResponseWriter, r *http.Request) {
+type JsonMainChainRequest struct {
+	Anchor [32]byte
+	Delta  int64
+}
 
+func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Request) {
+	var req JsonMainChainRequest
+
+	err := json.NewDecoder(r.Body).Decode(&req)
+
+	if err != nil {
+		return
+	}
+
+	defer sess.globalMutex.Unlock()
+	sess.globalMutex.Lock()
+
+	blockPointer := sess.currentBranch.curr_hash
+	fullBranch := make([][32]byte, 0)
+	for {
+		fullBranch = append(fullBranch, blockPointer)
+		if slices.Equal(blockPointer[:], Genesis.curr_hash[:]) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if blockPointer == req.Anchor {
+			break
+		}
+		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].prev_hash].curr_hash
+	}
+
+	response := make([]ExtendedBlock, 0)
+	if req.Delta <= 0 {
+		extBlockPointer := sess.currentBranch
+		for range -req.Delta + 1 {
+			response = append(response, extBlockPointer)
+			if extBlockPointer.IsGenesis() {
+				break
+			}
+			extBlockPointer = sess.blockStorage[extBlockPointer.prev_hash]
+		}
+		slices.Reverse(response)
+	} else {
+		fullBranch = fullBranch[:min(int64(len(fullBranch)), req.Delta+1)]
+		for i := range req.Delta + 1 {
+			response = append(response, sess.blockStorage[fullBranch[i]])
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
 }
 
 func (sess *Session) ShareOtherHostsHandler(w http.ResponseWriter, r *http.Request) {
 
+	defer sess.globalMutex.Unlock()
+	sess.globalMutex.Lock()
+
+	json.NewEncoder(w).Encode(sess.confirmedHosts)
+}
+
+type JsonSystemInfo struct {
+	ExpectedFee           int64
+	MainBranchAccumulated big.Int
+}
+
+func (sess *Session) RequestSystemInfoHandler(w http.ResponseWriter, r *http.Request) {
+	var result JsonSystemInfo
+	result.ExpectedFee = 100
+	result.MainBranchAccumulated = sess.GetCurrentBranch().accumulated
+	json.NewEncoder(w).Encode(result)
 }
