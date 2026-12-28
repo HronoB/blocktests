@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"math/big"
 	"net/http"
 	"slices"
@@ -27,7 +26,6 @@ func (sess *Session) MinedBlockHandler(w http.ResponseWriter, r *http.Request) {
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 
-	fmt.Printf("received a block \n")
 	if err != nil {
 		return
 	}

@@ -117,13 +117,11 @@ func (sess *Session) SuggestHost(addr net.IP, port int) {
 func (sess *Session) ConfirmHost(other *Host) {
 	sess.globalMutex.Lock()
 	sess.confirmedHosts[other.GetAddress()] = *other
-	fmt.Fprintf(sess.logger, "DEBUG added host %s\n", other.GetAddress())
 	sess.globalMutex.Unlock()
 
 }
 
 func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
-	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
 	wg := sync.WaitGroup{}
@@ -132,10 +130,10 @@ func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
 	for _, host := range sess.confirmedHosts {
 		wg.Go(func() {
 			client := http.Client{Timeout: 200 * time.Millisecond}
-			body, _ := json.Marshal(*ext)
+			body, _ := json.Marshal(ext.HashBlock)
 			for range 3 {
 
-				_, err := client.Post(host.GetHttp("/"),
+				_, err := client.Post(host.GetHttp("inbound/spreadblock"),
 					"application/json", bytes.NewReader(body))
 				if err != nil {
 					break
@@ -147,6 +145,7 @@ func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
 			}
 		})
 	}
+	sess.globalMutex.Unlock()
 	wg.Wait()
 }
 
