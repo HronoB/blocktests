@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"math/rand/v2"
 	"net"
@@ -28,8 +29,10 @@ type Session struct {
 	blockStorage  map[[32]byte]*ExtendedBlock
 	currentBranch ExtendedBlock
 
-	blocksIncoming     Queue[HashBlock]
-	transactionsBuffer Queue[Transaction]
+	blocksIncoming  Queue[HashBlock]
+	currentlyMining *InnerBlock
+
+	transactionsBuffer UnorderedQueue[Transaction]
 }
 
 func (sess *Session) GetCurrentBranch() ExtendedBlock {
@@ -46,12 +49,25 @@ func (sess *Session) Stop() {
 
 func (sess *Session) SuggestBlock(block *HashBlock) {
 	sess.globalMutex.Lock()
-	sess.blocksIncoming.Push(*block)
+	sess.blocksIncoming.PushFront(*block)
 	sess.globalMutex.Unlock()
 }
+func (sess *Session) SetDefaults() {
 
+	sess.transactionsBuffer.hash = func(trx Transaction) int64 {
+		return big.NewInt(0).And(&trx.Sign, big.NewInt(math.MaxInt64)).Int64()
+	}
+
+	sess.confirmedHosts = make(map[string]Host, 0)
+	sess.addedHosts = make([]Host, 0)
+
+	sess.blockStorage = make(map[[32]byte]*ExtendedBlock, 0)
+}
 func NewSession(port int) *Session {
+
 	var result Session
+	result.SetDefaults()
+
 	result.myKey = GeneratePrivate(rand.New(rand.NewPCG(
 		uint64(time.Now().Nanosecond()), 12314)), 256)
 	result.myself.Key = result.myKey.GetPublic()
@@ -59,10 +75,7 @@ func NewSession(port int) *Session {
 	result.myself.Ipaddress = net.ParseIP("127.0.0.1")
 
 	result.mux = http.NewServeMux()
-	result.confirmedHosts = make(map[string]Host, 0)
-	result.addedHosts = make([]Host, 0)
 
-	result.blockStorage = make(map[[32]byte]*ExtendedBlock, 0)
 	extGenesis := ExtendedBlock{
 		HashBlock:   Genesis,
 		accumulated: *big.NewInt(0),
@@ -115,12 +128,23 @@ func (sess *Session) ConfirmHost(other *Host) {
 
 }
 
-func (sess *Session) ValidateTransactions(block HashBlock) bool {
-	return false
+func (sess *Session) AbortPrepareTransactions() {
+	return //todo
 }
-func (sess *Session) ConsiderAsNewMain(block ExtendedBlock) {
+
+func (sess *Session) PrepareTransactions() {
+	defer sess.globalMutex.Unlock()
+	sess.globalMutex.Lock()
 
 }
+
+func (sess *Session) ValidateTransactions(block HashBlock) bool {
+	return true //todo
+}
+func (sess *Session) ConsiderAsNewMain(block ExtendedBlock) {
+	//todo
+}
+
 func (sess *Session) ValidateBlock(block HashBlock) {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
@@ -154,21 +178,27 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 }
 
 func (sess *Session) Maintain() int {
+	sess.globalMutex.Lock()
 	if len(sess.addedHosts) > 0 {
-		sess.HandshakeHost(&sess.addedHosts[len(sess.addedHosts)-1])
-
-		sess.globalMutex.Lock()
+		toHandshake := &sess.addedHosts[len(sess.addedHosts)-1]
 		sess.addedHosts = sess.addedHosts[:len(sess.addedHosts)-1]
 		sess.globalMutex.Unlock()
+
+		sess.HandshakeHost(toHandshake)
 		return 1
 	}
 	if sess.blocksIncoming.Length() > 0 {
-
-		sess.globalMutex.Lock()
-		toTest := sess.blocksIncoming.Pop()
+		toTest := sess.blocksIncoming.PopBack()
 		sess.globalMutex.Unlock()
 
 		sess.ValidateBlock(toTest)
+		return 1
+	}
+	if sess.currentlyMining == nil && !sess.transactionsBuffer.Empty() {
+		sess.globalMutex.Unlock()
+
+		sess.PrepareTransactions()
+
 		return 1
 	}
 	return 0
