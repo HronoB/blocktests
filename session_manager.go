@@ -81,9 +81,11 @@ func (master *SessionController) MineBlocks() {
 		prepared := toMine.ToHashBlock()
 		found := FindNonce(&prepared, 100_000, rng)
 		if found == 1 {
+			master.session.globalMutex.Lock()
 			ext := master.session.AddPreValidatedBlock(&prepared)
 			ext.Status = Valid
-			master.session.currentBranch = *ext
+			master.session.globalMutex.Unlock()
+
 			master.session.PropagateOwnBlock(ext)
 			master.session.AbortPrepareTransactions()
 		}

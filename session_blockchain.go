@@ -50,8 +50,9 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 	if balance < trx.Sum+trx.Fee {
 		return false
 	}
+	balanceReceiver, _ := state.Get(trx.Receiver)
 	state.Set(trx.Sender, balance-(trx.Sum+trx.Fee))
-	state.Set(trx.Sender, balance+trx.Sum)
+	state.Set(trx.Receiver, balanceReceiver+trx.Sum)
 	return true
 }
 
@@ -62,12 +63,12 @@ func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
 	if len(block.Body) < 2 {
 		return false
 	}
-	coinB := GetCoinbase(block.BlockNumber, block.Body[len(block.Body)-2].Receiver)
-	feesB := GetFees(block.InnerBlock, block.Body[len(block.Body)-1].Receiver)
-	if block.Body[len(block.Body)-2].Equal(coinB) != 1 {
+	feesB := GetFees(block.InnerBlock, block.Body[len(block.Body)-2].Receiver)
+	coinB := GetCoinbase(block.BlockNumber, block.Body[len(block.Body)-1].Receiver)
+	if block.Body[len(block.Body)-2].Equal(feesB) != 1 {
 		return false
 	}
-	if block.Body[len(block.Body)-1].Equal(feesB) != 1 {
+	if block.Body[len(block.Body)-1].Equal(coinB) != 1 {
 		return false
 	}
 	for i := range len(block.Body) - 2 {
@@ -76,6 +77,11 @@ func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
 			return false
 		}
 	}
+	balanceF, _ := state.Get(feesB.Receiver)
+	state.Set(feesB.Receiver, balanceF+feesB.Sum)
+	balanceC, _ := state.Get(coinB.Receiver)
+	state.Set(coinB.Receiver, balanceC+coinB.Sum)
+
 	return true
 }
 
@@ -193,7 +199,6 @@ func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
 }
 
 func (sess *Session) ValidateBlock(block HashBlock) {
-	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
 	if BlockDifficulty(block.CurrHash) < 20 {
@@ -214,6 +219,7 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 	}
 
 	extBlock := sess.AddPreValidatedBlock(&block)
+	sess.globalMutex.Unlock()
 
 	sess.ConsiderAsNewMain(extBlock)
 

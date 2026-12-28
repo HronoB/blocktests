@@ -14,7 +14,7 @@ func (que *Queue[T]) Length() int {
 }
 
 func (que *Queue[T]) PushBack(val T) {
-	que.second = append(que.first, val)
+	que.second = append(que.second, val)
 }
 func (que *Queue[T]) PushFront(val T) {
 	que.first = append(que.first, val)
