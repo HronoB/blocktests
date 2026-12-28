@@ -21,18 +21,18 @@ func (sess *Session) AbortPrepareTransactions() {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	for i := range len(sess.currentlyMining.body) {
-		sess.transactionsBuffer.PushBack(sess.currentlyMining.body[i])
+	for i := range len(sess.currentlyMining.Body) {
+		sess.transactionsBuffer.PushBack(sess.currentlyMining.Body[i])
 	}
 	sess.currentlyMining = nil
 
 }
 
 func PreValidateTransaction(block *InnerBlock, trx *Transaction) bool {
-	if trx.Created.After(block.created) {
+	if trx.Created.After(block.Created) {
 		return false
 	}
-	if trx.Created.Before(block.created.Add(-10 * time.Minute)) {
+	if trx.Created.Before(block.Created.Add(-10 * time.Minute)) {
 		return false
 	}
 	transactionDigest := trx.RawHash()
@@ -56,19 +56,19 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 }
 
 func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
-	if len(block.body) <= 2 {
+	if len(block.Body) <= 2 {
 		return false
 	}
-	coinB := GetCoinbase(block.blockNumber, block.body[len(block.body)-2].Receiver)
-	feesB := GetFees(block.InnerBlock, block.body[len(block.body)-1].Receiver)
-	if block.body[len(block.body)-2].Equal(coinB) != 1 {
+	coinB := GetCoinbase(block.BlockNumber, block.Body[len(block.Body)-2].Receiver)
+	feesB := GetFees(block.InnerBlock, block.Body[len(block.Body)-1].Receiver)
+	if block.Body[len(block.Body)-2].Equal(coinB) != 1 {
 		return false
 	}
-	if block.body[len(block.body)-1].Equal(feesB) != 1 {
+	if block.Body[len(block.Body)-1].Equal(feesB) != 1 {
 		return false
 	}
-	for i := range len(block.body) - 2 {
-		valid := ValidateAndApplyTransaction(state, &block.body[i])
+	for i := range len(block.Body) - 2 {
+		valid := ValidateAndApplyTransaction(state, &block.Body[i])
 		if !valid {
 			return false
 		}
@@ -104,55 +104,55 @@ func (sess *Session) PrepareTransactions() {
 
 	var result InnerBlock
 
-	result.version = "0.1"
-	result.created = time.Now()
-	result.difficulty = 20
-	result.prev_hash = sess.currentBranch.curr_hash
+	result.Version = "0.1"
+	result.Created = time.Now()
+	result.Difficulty = 20
+	result.PrevHash = sess.currentBranch.Curr_hash
 
-	result.body = sess.FindEligibleSet(&result)
-	if len(result.body) == 0 {
+	result.Body = sess.FindEligibleSet(&result)
+	if len(result.Body) == 0 {
 		return
 	}
 
-	result.body = append(result.body,
+	result.Body = append(result.Body,
 		GetFees(result, sess.myself.Key))
-	result.body = append(result.body,
-		GetCoinbase(sess.currentBranch.blockNumber, sess.myself.Key))
+	result.Body = append(result.Body,
+		GetCoinbase(sess.currentBranch.BlockNumber, sess.myself.Key))
 
 	sess.currentlyMining = &result
 }
 
 func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
-	for i := range len(block.body) {
-		if !PreValidateTransaction(&block.InnerBlock, &block.body[i]) {
+	for i := range len(block.Body) {
+		if !PreValidateTransaction(&block.InnerBlock, &block.Body[i]) {
 			return false
 		}
 	}
 	return true
 }
 func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
-	if block.status == Invalid {
+	if block.Status == Invalid {
 		return
 	}
-	if block.accumulated.Cmp(&sess.currentBranch.accumulated) <= 0 {
+	if block.Accumulated.Cmp(&sess.currentBranch.Accumulated) <= 0 {
 		return
 	}
-	blockPointer := block.curr_hash
+	blockPointer := block.Curr_hash
 	chain := make([][32]byte, 0)
 	for {
 		chain = append(chain, blockPointer)
 		fullBlock := sess.blockStorage[blockPointer]
-		if fullBlock.status == Invalid { // (late) todo: Should probably use epoches
+		if fullBlock.Status == Invalid { // (late) todo: Should probably use epoches
 			break
 		}
 		if fullBlock.IsGenesis() {
 			break
 		}
-		blockPointer = fullBlock.prev_hash
+		blockPointer = fullBlock.PrevHash
 	}
-	if sess.blockStorage[chain[len(chain)-1]].status == Invalid {
+	if sess.blockStorage[chain[len(chain)-1]].Status == Invalid {
 		for i := range len(chain) {
-			sess.blockStorage[chain[i]].status = Invalid
+			sess.blockStorage[chain[i]].Status = Invalid
 		}
 		return
 	}
@@ -162,10 +162,10 @@ func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 	for i := len(chain) - 2; i >= 0; i-- {
 		valid := ValidateAndApplyBlock(&balances, sess.blockStorage[chain[i]])
 		if !valid {
-			sess.blockStorage[chain[i]].status = Invalid
+			sess.blockStorage[chain[i]].Status = Invalid
 			return
 		}
-		sess.blockStorage[chain[i]].status = Valid
+		sess.blockStorage[chain[i]].Status = Valid
 	}
 
 	sess.currentBranch = *block
@@ -177,16 +177,16 @@ func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
 
 	var extBlock ExtendedBlock
 	extBlock.HashBlock = *block
-	previous := sess.blockStorage[block.prev_hash]
+	previous := sess.blockStorage[block.PrevHash]
 
 	accumulatedDiff := big.NewInt(1)
-	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.curr_hash))
-	extBlock.accumulated = *accumulatedDiff
-	extBlock.blockNumber = previous.blockNumber + 1
-	extBlock.previous = sess.blockStorage[block.prev_hash]
-	extBlock.status = NotChecked
+	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.Curr_hash))
+	extBlock.Accumulated = *accumulatedDiff
+	extBlock.BlockNumber = previous.BlockNumber + 1
+	extBlock.Previous = sess.blockStorage[block.PrevHash]
+	extBlock.Status = NotChecked
 
-	sess.blockStorage[extBlock.curr_hash] = &extBlock
+	sess.blockStorage[extBlock.Curr_hash] = &extBlock
 
 	return &extBlock
 }
@@ -195,17 +195,17 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	if BlockDifficulty(block.curr_hash) < 20 {
+	if BlockDifficulty(block.Curr_hash) < 20 {
 		return
 	}
 	if !block.ValidateHash() {
 		return
 	}
-	if _, exists := sess.blockStorage[block.prev_hash]; !exists {
+	if _, exists := sess.blockStorage[block.PrevHash]; !exists {
 		return // (late) todo: check if missing parent
 	}
-	previous := sess.blockStorage[block.prev_hash]
-	if previous.created.After(block.created) {
+	previous := sess.blockStorage[block.PrevHash]
+	if previous.Created.After(block.Created) {
 		return
 	}
 	if !sess.ValidateTransactionsOnRandom(block) {

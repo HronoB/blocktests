@@ -11,14 +11,14 @@ import (
 
 var (
 	Genesis = HashBlock{
-		version:    "0.0",
-		created:    time.Time{},
-		difficulty: 0,
-		body:       nil,
-		prev_hash:  [32]byte{},
-		digest:     [32]byte{},
-		nonce:      [32]byte{},
-		curr_hash:  [32]byte{},
+		Version:    "0.0",
+		Created:    time.Time{},
+		Difficulty: 0,
+		Body:       nil,
+		PrevHash:   [32]byte{},
+		Digest:     [32]byte{},
+		Nonce:      [32]byte{},
+		Curr_hash:  [32]byte{},
 	}
 	RewardCoinbase = PublicKey{
 		Mod: big.NewInt(1),
@@ -71,8 +71,8 @@ func GetFees(block InnerBlock, rec PublicKey) Transaction {
 	result.Receiver = rec
 	result.Fee = 0
 	result.Sum = 0
-	for i := range len(block.body) {
-		result.Sum += block.body[i].Fee
+	for i := range len(block.Body) {
+		result.Sum += block.Body[i].Fee
 	}
 	return result
 }
@@ -110,34 +110,34 @@ func GetTrxHashV1(trx *Transaction) [32]byte {
 }
 
 type InnerBlock struct {
-	version string
-	created time.Time
+	Version string
+	Created time.Time
 
-	difficulty uint
-	body       []Transaction
-	fees       PublicKey
+	Difficulty uint
+	Body       []Transaction
+	Fees       PublicKey
 
-	prev_hash [32]byte
+	PrevHash [32]byte
 }
 
 func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	buffer := make([]byte, 0)
-	buffer = append(buffer, []byte(block.version)...)
-	buffer = append(buffer, []byte(block.created.String())...)
+	buffer = append(buffer, []byte(block.Version)...)
+	buffer = append(buffer, []byte(block.Created.String())...)
 
-	buffer = append(buffer, block.fees.Ein.Bytes()...)
-	buffer = append(buffer, block.fees.Mod.Bytes()...)
+	buffer = append(buffer, block.Fees.Ein.Bytes()...)
+	buffer = append(buffer, block.Fees.Mod.Bytes()...)
 
-	binary.LittleEndian.AppendUint32(buffer, uint32(block.difficulty))
+	binary.LittleEndian.AppendUint32(buffer, uint32(block.Difficulty))
 
 	for i := 0; i < 32; i += 8 {
-		buffer = append(buffer, byte(block.difficulty>>i))
+		buffer = append(buffer, byte(block.Difficulty>>i))
 	}
-	buffer = append(buffer, block.prev_hash[:]...)
+	buffer = append(buffer, block.PrevHash[:]...)
 
 	var trxs [32]byte
-	for i := range len(block.body) {
-		hsh := GetTrxHashV1(&block.body[i])
+	for i := range len(block.Body) {
+		hsh := GetTrxHashV1(&block.Body[i])
 		for j := range 32 {
 			trxs[j] ^= hsh[i]
 		}
@@ -151,10 +151,9 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 
 type HashBlock struct {
 	InnerBlock
-	digest [32]byte
-
-	nonce     [32]byte
-	curr_hash [32]byte
+	Digest    [32]byte
+	Nonce     [32]byte
+	Curr_hash [32]byte
 }
 
 func BlockDifficulty(data [32]byte) uint {
@@ -170,7 +169,7 @@ func BlockDifficulty(data [32]byte) uint {
 }
 
 func (block *HashBlock) IsGenesis() bool {
-	if slices.Equal(block.curr_hash[:], Genesis.curr_hash[:]) {
+	if slices.Equal(block.Curr_hash[:], Genesis.Curr_hash[:]) {
 		return true
 	}
 	return false
@@ -181,11 +180,11 @@ func (block *HashBlock) ValidateHash() bool {
 		return true
 	}
 	var nDigest = GetInnerBlockHashV1(&block.InnerBlock)
-	var nHash = append(nDigest[:], block.nonce[:]...)
-	if sha256.Sum256(nHash) != block.curr_hash {
+	var nHash = append(nDigest[:], block.Nonce[:]...)
+	if sha256.Sum256(nHash) != block.Curr_hash {
 		return false
 	}
-	if block.body == nil {
+	if block.Body == nil {
 		return false
 	}
 	return true
@@ -202,25 +201,25 @@ const (
 type ExtendedBlock struct {
 	HashBlock
 
-	status GlobalTransactionsState
+	Status GlobalTransactionsState
 
-	accumulated big.Int
-	blockNumber uint64
-	previous    *ExtendedBlock
+	Accumulated big.Int
+	BlockNumber uint64
+	Previous    *ExtendedBlock
 }
 
 func (inner *InnerBlock) ToHashBlock() HashBlock {
 	var result HashBlock
 
 	result.InnerBlock = *inner
-	result.digest = GetInnerBlockHashV1(inner)
+	result.Digest = GetInnerBlockHashV1(inner)
 
 	return result
 }
 
 func FindNonce(block *HashBlock, maxAttempts int, rand2 *rand.Rand) int {
 	buffer := make([]byte, 0)
-	buffer = append(buffer, block.digest[:]...)
+	buffer = append(buffer, block.Digest[:]...)
 	buffer = append(buffer, make([]byte, 32)...)
 
 	for range maxAttempts {
@@ -229,8 +228,8 @@ func FindNonce(block *HashBlock, maxAttempts int, rand2 *rand.Rand) int {
 		}
 		hsh := sha256.Sum256(buffer)
 
-		if BlockDifficulty(hsh) >= block.difficulty {
-			block.nonce = [32]byte(buffer[32:])
+		if BlockDifficulty(hsh) >= block.Difficulty {
+			block.Nonce = [32]byte(buffer[32:])
 			return 1
 		}
 	}

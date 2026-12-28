@@ -51,18 +51,18 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	blockPointer := sess.currentBranch.curr_hash
+	blockPointer := sess.currentBranch.Curr_hash
 	fullBranch := make([][32]byte, 0)
 	for {
 		fullBranch = append(fullBranch, blockPointer)
-		if slices.Equal(blockPointer[:], Genesis.curr_hash[:]) {
+		if slices.Equal(blockPointer[:], Genesis.Curr_hash[:]) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		if blockPointer == req.Anchor {
 			break
 		}
-		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].prev_hash].curr_hash
+		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].PrevHash].Curr_hash
 	}
 
 	response := make([]ExtendedBlock, 0)
@@ -73,7 +73,7 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 			if extBlockPointer.IsGenesis() {
 				break
 			}
-			extBlockPointer = *sess.blockStorage[extBlockPointer.prev_hash]
+			extBlockPointer = *sess.blockStorage[extBlockPointer.PrevHash]
 		}
 		slices.Reverse(response)
 	} else {
@@ -103,7 +103,7 @@ type JsonSystemInfo struct {
 func (sess *Session) RequestSystemInfoHandler(w http.ResponseWriter, r *http.Request) {
 	var result JsonSystemInfo
 	result.ExpectedFee = 100
-	result.MainBranchAccumulated = sess.GetCurrentBranch().accumulated
+	result.MainBranchAccumulated = sess.GetCurrentBranch().Accumulated
 	json.NewEncoder(w).Encode(result)
 }
 
