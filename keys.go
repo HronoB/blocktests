@@ -24,9 +24,9 @@ func (key *PrivateKey) GetPublic() PublicKey {
 func (key *PrivateKey) Sign(digest *big.Int) *big.Int {
 	return BigIntPower(digest, key.d, key.n)
 }
-func (key *PublicKey) Validate(digest, sign *big.Int) int {
+func (key *PublicKey) Validate(digest []byte, sign *big.Int) int {
 	val := BigIntPower(sign, key.Ein, key.Mod)
-	if digest.Cmp(val) == 0 {
+	if big.NewInt(0).SetBytes(digest).Cmp(val) == 0 {
 		return 1
 	}
 	return 0

@@ -32,6 +32,22 @@ type Transaction struct {
 	Fee uint64
 }
 
+func (trx *Transaction) RawHash() [32]byte {
+	buffer := make([]byte, 0)
+	buffer = append(buffer, trx.Sender.Mod.Bytes()...)
+	buffer = append(buffer, trx.Sender.Ein.Bytes()...)
+	buffer = append(buffer, trx.Receiver.Mod.Bytes()...)
+	buffer = append(buffer, trx.Receiver.Ein.Bytes()...)
+
+	buffer = append(buffer, trx.Sign.Bytes()...)
+	buffer = append(buffer, trx.Created.String()...)
+
+	binary.LittleEndian.AppendUint64(buffer, trx.Sum)
+	binary.LittleEndian.AppendUint64(buffer, trx.Fee)
+
+	return sha256.Sum256(buffer)
+}
+
 func GetTrxHashV1(trx *Transaction) [32]byte {
 	buffer := make([]byte, 0)
 
@@ -54,6 +70,7 @@ type InnerBlock struct {
 
 	difficulty uint
 	body       []Transaction
+	fees       PublicKey
 
 	prev_hash [32]byte
 }
@@ -62,6 +79,9 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	buffer := make([]byte, 0)
 	buffer = append(buffer, []byte(block.version)...)
 	buffer = append(buffer, []byte(block.created.String())...)
+
+	buffer = append(buffer, block.fees.Ein.Bytes()...)
+	buffer = append(buffer, block.fees.Mod.Bytes()...)
 
 	binary.LittleEndian.AppendUint32(buffer, uint32(block.difficulty))
 
@@ -126,10 +146,21 @@ func (block *HashBlock) ValidateHash() bool {
 	return true
 }
 
+type GlobalTransactionsState int
+
+const (
+	NotChecked GlobalTransactionsState = 0
+	Valid      GlobalTransactionsState = 1
+	Invalid    GlobalTransactionsState = 2
+)
+
 type ExtendedBlock struct {
 	HashBlock
 
+	status GlobalTransactionsState
+
 	accumulated big.Int
+	blockNumber int64
 	previous    *ExtendedBlock
 }
 

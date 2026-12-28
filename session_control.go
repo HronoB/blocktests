@@ -33,12 +33,7 @@ type Session struct {
 	currentlyMining *InnerBlock
 
 	transactionsBuffer UnorderedQueue[Transaction]
-}
-
-func (sess *Session) GetCurrentBranch() ExtendedBlock {
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
-	return sess.currentBranch
+	currentBalances    map[PublicKey]uint64
 }
 
 func (sess *Session) Stop() {
@@ -108,12 +103,6 @@ func (sess *Session) SetHandlers() {
 	}()
 }
 
-func (sess *Session) AppendTransaction(trx *Transaction) {
-	sess.globalMutex.Lock()
-	sess.transactionsBuffer.Push(*trx)
-	sess.globalMutex.Unlock()
-}
-
 func (sess *Session) SuggestHost(addr net.IP, port int) {
 	sess.globalMutex.Lock()
 	sess.addedHosts = append(sess.addedHosts, Host{Ipaddress: addr, Port: port})
@@ -125,55 +114,6 @@ func (sess *Session) ConfirmHost(other *Host) {
 	sess.confirmedHosts[other.GetAddress()] = *other
 	fmt.Fprintf(sess.logger, "DEBUG added host %s\n", other.GetAddress())
 	sess.globalMutex.Unlock()
-
-}
-
-func (sess *Session) AbortPrepareTransactions() {
-	return //todo
-}
-
-func (sess *Session) PrepareTransactions() {
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
-
-}
-
-func (sess *Session) ValidateTransactions(block HashBlock) bool {
-	return true //todo
-}
-func (sess *Session) ConsiderAsNewMain(block ExtendedBlock) {
-	//todo
-}
-
-func (sess *Session) ValidateBlock(block HashBlock) {
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
-
-	if !block.ValidateHash() {
-		return
-	}
-	if _, exists := sess.blockStorage[block.prev_hash]; !exists {
-		return //todo: check if missing parent
-	}
-	previous := sess.blockStorage[block.prev_hash]
-	if previous.created.After(block.created) {
-		return
-	}
-	if !sess.ValidateTransactions(block) {
-		return
-	}
-
-	var extBlock ExtendedBlock
-	extBlock.HashBlock = block
-
-	accumulatedDiff := big.NewInt(1)
-	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.curr_hash))
-	extBlock.accumulated = *accumulatedDiff
-	extBlock.previous = sess.blockStorage[block.prev_hash]
-
-	sess.blockStorage[extBlock.curr_hash] = &extBlock
-
-	sess.ConsiderAsNewMain(extBlock)
 
 }
 
@@ -194,12 +134,14 @@ func (sess *Session) Maintain() int {
 		sess.ValidateBlock(toTest)
 		return 1
 	}
-	if sess.currentlyMining == nil && !sess.transactionsBuffer.Empty() {
+	if sess.currentlyMining == nil && !sess.transactionsBuffer.Empty() &&
+		sess.transactionsBuffer.que.Length() > 20 {
 		sess.globalMutex.Unlock()
 
 		sess.PrepareTransactions()
 
 		return 1
 	}
+	sess.globalMutex.Unlock()
 	return 0
 }
