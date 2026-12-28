@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+type SystemBalances = PersistentMap[PublicKey, uint64]
 type Session struct {
 	myself Host
 	myKey  PrivateKey
@@ -33,7 +34,7 @@ type Session struct {
 	currentlyMining *InnerBlock
 
 	transactionsBuffer UnorderedQueue[Transaction]
-	currentBalances    map[PublicKey]uint64
+	currentBalances    SystemBalances
 }
 
 func (sess *Session) Stop() {

@@ -13,19 +13,26 @@ func (sess *Session) GetCurrentBranch() ExtendedBlock {
 
 func (sess *Session) AppendTransaction(trx *Transaction) {
 	sess.globalMutex.Lock()
-	sess.transactionsBuffer.Push(*trx)
+	sess.transactionsBuffer.PushFront(*trx)
 	sess.globalMutex.Unlock()
 }
 
 func (sess *Session) AbortPrepareTransactions() {
-	return //todo
+	defer sess.globalMutex.Unlock()
+	sess.globalMutex.Lock()
+
+	for i := range len(sess.currentlyMining.body) {
+		sess.transactionsBuffer.PushBack(sess.currentlyMining.body[i])
+	}
+	sess.currentlyMining = nil
+
 }
 
-func PreValidateTransaction(trx *Transaction) bool {
-	if trx.Created.After(time.Now()) {
+func PreValidateTransaction(block *InnerBlock, trx *Transaction) bool {
+	if trx.Created.After(block.created) {
 		return false
 	}
-	if trx.Created.Before(time.Now().Add(-10 * time.Minute)) {
+	if trx.Created.Before(block.created.Add(-10 * time.Minute)) {
 		return false
 	}
 	transactionDigest := trx.RawHash()
@@ -33,6 +40,41 @@ func PreValidateTransaction(trx *Transaction) bool {
 		return false
 	}
 	return true
+}
+
+func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
+	balance, ok := state.Get(trx.Sender)
+	if !ok {
+		return false
+	}
+	if balance < trx.Sum+trx.Fee {
+		return false
+	}
+	state.Set(trx.Sender, balance-(trx.Sum+trx.Fee))
+	state.Set(trx.Sender, balance+trx.Sum)
+	return true
+}
+
+func (sess *Session) FindEligibleSet(block *InnerBlock) []Transaction {
+	result := make([]Transaction, 0)
+	newBalance := sess.currentBalances.Next()
+	var desiredFee uint64 = 100
+
+	for !sess.transactionsBuffer.Empty() {
+		candidate := sess.transactionsBuffer.PopBack()
+		if !PreValidateTransaction(block, &candidate) {
+			continue
+		}
+		if candidate.Fee < desiredFee {
+			continue
+		}
+		if !ValidateAndApplyTransaction(&newBalance, &candidate) {
+			continue
+		}
+		result = append(result, candidate)
+	}
+
+	return result
 }
 
 func (sess *Session) PrepareTransactions() {
@@ -46,11 +88,25 @@ func (sess *Session) PrepareTransactions() {
 	result.difficulty = 20
 	result.prev_hash = sess.currentBranch.curr_hash
 
-	sess.currentlyMining = &result
+	result.body = sess.FindEligibleSet(&result)
+	if len(result.body) == 0 {
+		return
+	}
 
+	result.body = append(result.body,
+		GetFees(result, sess.myself.Key))
+	result.body = append(result.body,
+		GetCoinbase(sess.currentBranch.blockNumber, sess.myself.Key))
+
+	sess.currentlyMining = &result
 }
 
-func (sess *Session) ValidateTransactions(block HashBlock) bool {
+func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
+	for i := range len(block.body) {
+		if !PreValidateTransaction(&block.InnerBlock, &block.body[i]) {
+			return false
+		}
+	}
 	return true //todo
 }
 func (sess *Session) ConsiderAsNewMain(block ExtendedBlock) {
@@ -74,7 +130,7 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 	if previous.created.After(block.created) {
 		return
 	}
-	if !sess.ValidateTransactions(block) {
+	if !sess.ValidateTransactionsOnRandom(block) {
 		return
 	}
 

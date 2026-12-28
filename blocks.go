@@ -20,6 +20,14 @@ var (
 		nonce:      [32]byte{},
 		curr_hash:  [32]byte{},
 	}
+	RewardCoinbase = PublicKey{
+		Mod: big.NewInt(1),
+		Ein: nil,
+	}
+	RewardFees = PublicKey{
+		Mod: big.NewInt(2),
+		Ein: nil,
+	}
 )
 
 type Transaction struct {
@@ -30,6 +38,26 @@ type Transaction struct {
 
 	Sum uint64
 	Fee uint64
+}
+
+func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
+	var result Transaction
+	result.Sender = RewardCoinbase
+	result.Receiver = rec
+	result.Fee = 0
+	result.Sum = 100_000 / (blockNumber + 100)
+	return result
+}
+func GetFees(block InnerBlock, rec PublicKey) Transaction {
+	var result Transaction
+	result.Sender = RewardFees
+	result.Receiver = rec
+	result.Fee = 0
+	result.Sum = 0
+	for i := range len(block.body) {
+		result.Sum += block.body[i].Fee
+	}
+	return result
 }
 
 func (trx *Transaction) RawHash() [32]byte {
@@ -160,7 +188,7 @@ type ExtendedBlock struct {
 	status GlobalTransactionsState
 
 	accumulated big.Int
-	blockNumber int64
+	blockNumber uint64
 	previous    *ExtendedBlock
 }
 

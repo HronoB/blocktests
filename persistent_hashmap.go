@@ -27,7 +27,7 @@ func NewPersistentMap[Key comparable, Value any]() PersistentMap[Key, Value] {
 	return result
 }
 
-func (self *PersistentMap[Key, Value]) Next(k Key) PersistentMap[Key, Value] {
+func (self *PersistentMap[Key, Value]) Next() PersistentMap[Key, Value] {
 	result := NewPersistentMap[Key, Value]()
 	result.previous = self
 	return result

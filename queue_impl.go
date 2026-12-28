@@ -11,6 +11,9 @@ func (que *Queue[T]) Length() int {
 	return len(que.first) + len(que.second)
 }
 
+func (que *Queue[T]) PushBack(val T) {
+	que.second = append(que.first, val)
+}
 func (que *Queue[T]) PushFront(val T) {
 	que.first = append(que.first, val)
 }
@@ -56,7 +59,12 @@ func (self *UnorderedQueue[T]) Pour_() {
 	}
 }
 
-func (self *UnorderedQueue[T]) Push(val T) {
+func (self *UnorderedQueue[T]) PushBack(val T) {
+	self.que.PushBack(val)
+	self.set[self.hash(val)] = nil
+}
+
+func (self *UnorderedQueue[T]) PushFront(val T) {
 	self.que.PushFront(val)
 	self.set[self.hash(val)] = nil
 }
