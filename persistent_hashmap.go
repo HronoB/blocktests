@@ -48,9 +48,9 @@ func (self *HashMap[Key, Value]) Set(key Key, val Value) {
 	if !found {
 		self.buckets[hsh] = make([]Pair[Key, Value], 0)
 	}
-	for ix, itE := range arr {
+	for ix, itE := range self.buckets[hsh] {
 		if key.Equal(itE.first) == 1 {
-			arr[ix].second = val
+			self.buckets[hsh][ix].second = val
 		}
 	}
 	arr = append(arr, MakePair(key, val))

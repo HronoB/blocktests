@@ -47,8 +47,8 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 	if balance < trx.Sum+trx.Fee {
 		return false
 	}
-	balanceReceiver, _ := state.Get(trx.Receiver)
 	state.Set(trx.Sender, balance-(trx.Sum+trx.Fee))
+	balanceReceiver, _ := state.Get(trx.Receiver)
 	state.Set(trx.Receiver, balanceReceiver+trx.Sum)
 	return true
 }
@@ -196,6 +196,7 @@ func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
 }
 
 func (sess *Session) ValidateBlock(block HashBlock) {
+	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
 	if BlockDifficulty(block.CurrHash) < 20 {
@@ -216,8 +217,6 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 	}
 
 	extBlock := sess.AddPreValidatedBlock(&block)
-	sess.globalMutex.Unlock()
 
 	sess.ConsiderAsNewMain(extBlock)
-
 }
