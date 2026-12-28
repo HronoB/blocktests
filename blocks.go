@@ -21,12 +21,12 @@ var (
 		CurrHash:   [32]byte{},
 	}
 	RewardCoinbase = PublicKey{
-		Mod: big.NewInt(1),
-		Ein: big.NewInt(0),
+		Mod: *big.NewInt(1),
+		Ein: *big.NewInt(0),
 	}
 	RewardFees = PublicKey{
-		Mod: big.NewInt(2),
-		Ein: big.NewInt(0),
+		Mod: *big.NewInt(2),
+		Ein: *big.NewInt(0),
 	}
 )
 
@@ -44,7 +44,6 @@ func (trx *Transaction) Equal(other Transaction) int {
 	if trx.Created != other.Created || trx.Sum != other.Sum || trx.Fee != other.Fee {
 		return 0
 	}
-
 	if trx.Sender.Equal(other.Sender) == 0 {
 		return 0
 	}

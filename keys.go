@@ -13,21 +13,33 @@ type PrivateKey struct {
 	e, d   *big.Int
 }
 type PublicKey struct {
-	Mod, Ein *big.Int
+	Mod, Ein big.Int
+	hash     uint64
 }
 
-func (key *PublicKey) Equal(other PublicKey) int {
-	if key.Mod.Cmp(other.Mod) != 0 {
+func (key PublicKey) Equal(other PublicKey) int {
+	if key.Mod.Cmp(&other.Mod) != 0 {
 		return 0
 	}
-	if key.Ein.Cmp(other.Ein) != 0 {
+	if key.Ein.Cmp(&other.Ein) != 0 {
 		return 0
 	}
 	return 1
 }
 
+func (key PublicKey) Hash() uint64 {
+	return key.hash
+}
+
 func (key *PrivateKey) GetPublic() PublicKey {
-	result := PublicKey{big.NewInt(0).Set(key.n), big.NewInt(0).Set(key.e)}
+	var result PublicKey
+	result.Ein = *big.NewInt(0).Set(key.e)
+	result.Mod = *big.NewInt(0).Set(key.n)
+	m1 := big.NewInt(1).SetUint64(^uint64(0))
+	m2 := big.NewInt(1).SetUint64(^uint64(0))
+	m1.And(m1, &result.Ein)
+	m2.And(m2, &result.Mod)
+	result.hash = m1.Uint64() ^ m2.Uint64()
 	return result
 }
 
@@ -35,7 +47,7 @@ func (key *PrivateKey) Sign(digest *big.Int) *big.Int {
 	return BigIntPower(digest, key.d, key.n)
 }
 func (key *PublicKey) Validate(digest []byte, sign *big.Int) int {
-	val := BigIntPower(sign, key.Ein, key.Mod)
+	val := BigIntPower(sign, &key.Ein, &key.Mod)
 	if big.NewInt(0).SetBytes(digest).Cmp(val) == 0 {
 		return 1
 	}

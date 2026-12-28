@@ -145,6 +145,7 @@ func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
 			}
 		})
 	}
+
 	sess.ConsiderAsNewMain(ext)
 	sess.globalMutex.Unlock()
 	wg.Wait()

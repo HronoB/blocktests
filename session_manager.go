@@ -87,7 +87,6 @@ func (master *SessionController) MineBlocks() {
 			master.session.globalMutex.Unlock()
 
 			master.session.PropagateOwnBlock(ext)
-			master.session.AbortPrepareTransactions()
 		}
 
 	}

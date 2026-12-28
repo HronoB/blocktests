@@ -18,9 +18,6 @@ func (sess *Session) AppendTransaction(trx *Transaction) {
 }
 
 func (sess *Session) AbortPrepareTransactions() {
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
-
 	for i := range len(sess.currentlyMining.Body) {
 		sess.transactionsBuffer.PushBack(sess.currentlyMining.Body[i])
 	}
@@ -64,7 +61,7 @@ func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
 		return false
 	}
 	feesB := GetFees(block.InnerBlock, block.Body[len(block.Body)-2].Receiver)
-	coinB := GetCoinbase(block.BlockNumber, block.Body[len(block.Body)-1].Receiver)
+	coinB := GetCoinbase(block.BlockNumber-1, block.Body[len(block.Body)-1].Receiver)
 	if block.Body[len(block.Body)-2].Equal(feesB) != 1 {
 		return false
 	}
