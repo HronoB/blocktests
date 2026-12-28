@@ -52,9 +52,10 @@ func (sess *Session) SuggestBlock(block *HashBlock) {
 }
 func (sess *Session) SetDefaults() {
 
-	sess.transactionsBuffer.hash = func(trx Transaction) int64 {
+	sess.transactionsBuffer = NewUnorderedQueue(func(trx Transaction) int64 {
 		return big.NewInt(0).And(&trx.Sign, big.NewInt(math.MaxInt64)).Int64()
-	}
+	})
+	sess.blocksIncoming = NewQueue[HashBlock]()
 
 	sess.confirmedHosts = make(map[string]Host, 0)
 	sess.addedHosts = make([]Host, 0)
@@ -67,7 +68,7 @@ func NewSession(port int) *Session {
 	result.SetDefaults()
 
 	result.myKey = GeneratePrivate(rand.New(rand.NewPCG(
-		uint64(time.Now().Nanosecond()), 12314)), 256)
+		uint64(time.Now().Nanosecond()), 12314)), 64)
 	result.myself.Key = result.myKey.GetPublic()
 	result.myself.Port = port
 	result.myself.Ipaddress = net.ParseIP("127.0.0.1")
@@ -80,7 +81,7 @@ func NewSession(port int) *Session {
 		Previous:    nil,
 	}
 	result.currentBranch = extGenesis
-	result.blockStorage[extGenesis.Curr_hash] = &extGenesis
+	result.blockStorage[extGenesis.CurrHash] = &extGenesis
 
 	result.alive = 1
 
@@ -122,21 +123,24 @@ func (sess *Session) ConfirmHost(other *Host) {
 }
 
 func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
-	defer sess.globalMutex.Lock()
-	sess.globalMutex.Unlock()
+	defer sess.globalMutex.Unlock()
+	sess.globalMutex.Lock()
 
 	wg := sync.WaitGroup{}
 	handshakeMutex := sync.Mutex{}
+
 	for _, host := range sess.confirmedHosts {
 		wg.Go(func() {
 			client := http.Client{Timeout: 200 * time.Millisecond}
 			body, _ := json.Marshal(*ext)
 			for range 3 {
-				_, ok := client.Post(host.GetHttp("/"),
+
+				_, err := client.Post(host.GetHttp("/"),
 					"application/json", bytes.NewReader(body))
-				if ok == nil {
+				if err != nil {
 					break
 				}
+
 				handshakeMutex.Lock()
 				sess.HandshakeHost(&host)
 				handshakeMutex.Unlock()
@@ -163,8 +167,7 @@ func (sess *Session) Maintain() int {
 		sess.ValidateBlock(toTest)
 		return 1
 	}
-	if sess.currentlyMining == nil && !sess.transactionsBuffer.Empty() &&
-		sess.transactionsBuffer.que.Length() > 20 {
+	if sess.currentlyMining == nil {
 		sess.globalMutex.Unlock()
 
 		sess.PrepareTransactions()

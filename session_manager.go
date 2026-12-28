@@ -66,6 +66,9 @@ func (master *SessionController) MineBlocks() {
 	pcg := rand.NewPCG(uint64(time.Now().Nanosecond()), uint64(time.Now().Nanosecond()))
 	rng := rand.New(pcg)
 	for master.IsRunning() {
+
+		time.Sleep(500 * time.Millisecond)
+
 		master.session.globalMutex.Lock()
 		toMine := master.session.currentlyMining
 		master.session.globalMutex.Unlock()
@@ -79,7 +82,10 @@ func (master *SessionController) MineBlocks() {
 		found := FindNonce(&prepared, 100_000, rng)
 		if found == 1 {
 			ext := master.session.AddPreValidatedBlock(&prepared)
+			ext.Status = Valid
+			master.session.currentBranch = *ext
 			master.session.PropagateOwnBlock(ext)
+			master.session.AbortPrepareTransactions()
 		}
 
 	}
@@ -97,6 +103,14 @@ func (master *SessionController) MaintainSession() {
 func CreateMaintainedSession(sess *Session, input, output *os.File) SessionController {
 	result := SessionController{session: sess, input: input, output: output}
 	return result
+}
+
+func (master *SessionController) UserCode() {
+	for master.IsRunning() {
+		time.Sleep(5 * time.Second)
+		fmt.Fprintf(master.session.logger, "Block count: %d\n",
+			master.session.currentBranch.BlockNumber)
+	}
 }
 
 func (master *SessionController) Run() {
@@ -119,6 +133,10 @@ func (master *SessionController) Run() {
 		for master.IsRunning() {
 			io.Copy(master.output, master.session.logReader)
 		}
+	})
+
+	wg.Go(func() {
+		master.UserCode()
 	})
 
 	wg.Go(func() {

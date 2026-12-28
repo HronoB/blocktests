@@ -14,19 +14,19 @@ var (
 		Version:    "0.0",
 		Created:    time.Time{},
 		Difficulty: 0,
-		Body:       nil,
+		Body:       make([]Transaction, 0),
 		PrevHash:   [32]byte{},
 		Digest:     [32]byte{},
 		Nonce:      [32]byte{},
-		Curr_hash:  [32]byte{},
+		CurrHash:   [32]byte{},
 	}
 	RewardCoinbase = PublicKey{
 		Mod: big.NewInt(1),
-		Ein: nil,
+		Ein: big.NewInt(0),
 	}
 	RewardFees = PublicKey{
 		Mod: big.NewInt(2),
-		Ein: nil,
+		Ein: big.NewInt(0),
 	}
 )
 
@@ -65,6 +65,7 @@ func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
 	result.Sum = 100_000 / (blockNumber + 100)
 	return result
 }
+
 func GetFees(block InnerBlock, rec PublicKey) Transaction {
 	var result Transaction
 	result.Sender = RewardFees
@@ -84,11 +85,10 @@ func (trx *Transaction) RawHash() [32]byte {
 	buffer = append(buffer, trx.Receiver.Mod.Bytes()...)
 	buffer = append(buffer, trx.Receiver.Ein.Bytes()...)
 
-	buffer = append(buffer, trx.Sign.Bytes()...)
 	buffer = append(buffer, trx.Created.String()...)
 
-	binary.LittleEndian.AppendUint64(buffer, trx.Sum)
-	binary.LittleEndian.AppendUint64(buffer, trx.Fee)
+	buffer = binary.LittleEndian.AppendUint64(buffer, trx.Sum)
+	buffer = binary.LittleEndian.AppendUint64(buffer, trx.Fee)
 
 	return sha256.Sum256(buffer)
 }
@@ -115,7 +115,6 @@ type InnerBlock struct {
 
 	Difficulty uint
 	Body       []Transaction
-	Fees       PublicKey
 
 	PrevHash [32]byte
 }
@@ -124,9 +123,6 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	buffer := make([]byte, 0)
 	buffer = append(buffer, []byte(block.Version)...)
 	buffer = append(buffer, []byte(block.Created.String())...)
-
-	buffer = append(buffer, block.Fees.Ein.Bytes()...)
-	buffer = append(buffer, block.Fees.Mod.Bytes()...)
 
 	binary.LittleEndian.AppendUint32(buffer, uint32(block.Difficulty))
 
@@ -151,9 +147,9 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 
 type HashBlock struct {
 	InnerBlock
-	Digest    [32]byte
-	Nonce     [32]byte
-	Curr_hash [32]byte
+	Digest   [32]byte
+	Nonce    [32]byte
+	CurrHash [32]byte
 }
 
 func BlockDifficulty(data [32]byte) uint {
@@ -169,7 +165,7 @@ func BlockDifficulty(data [32]byte) uint {
 }
 
 func (block *HashBlock) IsGenesis() bool {
-	if slices.Equal(block.Curr_hash[:], Genesis.Curr_hash[:]) {
+	if slices.Equal(block.CurrHash[:], Genesis.CurrHash[:]) {
 		return true
 	}
 	return false
@@ -181,7 +177,7 @@ func (block *HashBlock) ValidateHash() bool {
 	}
 	var nDigest = GetInnerBlockHashV1(&block.InnerBlock)
 	var nHash = append(nDigest[:], block.Nonce[:]...)
-	if sha256.Sum256(nHash) != block.Curr_hash {
+	if sha256.Sum256(nHash) != block.CurrHash {
 		return false
 	}
 	if block.Body == nil {

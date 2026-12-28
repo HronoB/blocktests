@@ -1,6 +1,8 @@
 package main
 
-import "slices"
+import (
+	"slices"
+)
 
 type Queue[T any] struct {
 	first  []T
@@ -42,6 +44,21 @@ func (que *Queue[T]) Back() *T {
 	return &que.second[len(que.second)-1]
 }
 
+func NewQueue[T any]() Queue[T] {
+	var result Queue[T]
+	result.first = make([]T, 0)
+	result.second = make([]T, 0)
+	return result
+}
+
+func NewUnorderedQueue[T any](hash func(T) int64) UnorderedQueue[T] {
+	var result UnorderedQueue[T]
+	result.que = NewQueue[T]()
+	result.set = make(map[int64]*struct{})
+	result.hash = hash
+	return result
+}
+
 type UnorderedQueue[T any] struct {
 	hash func(T) int64
 	que  Queue[T]
@@ -78,5 +95,5 @@ func (self *UnorderedQueue[T]) PopBack() T {
 
 func (self *UnorderedQueue[T]) Empty() bool {
 	self.Pour_()
-	return self.que.Length() > 0
+	return self.que.Length() == 0
 }

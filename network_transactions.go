@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
 	"slices"
@@ -26,6 +27,7 @@ func (sess *Session) MinedBlockHandler(w http.ResponseWriter, r *http.Request) {
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 
+	fmt.Printf("received a block \n")
 	if err != nil {
 		return
 	}
@@ -51,18 +53,18 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	blockPointer := sess.currentBranch.Curr_hash
+	blockPointer := sess.currentBranch.CurrHash
 	fullBranch := make([][32]byte, 0)
 	for {
 		fullBranch = append(fullBranch, blockPointer)
-		if slices.Equal(blockPointer[:], Genesis.Curr_hash[:]) {
+		if slices.Equal(blockPointer[:], Genesis.CurrHash[:]) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		if blockPointer == req.Anchor {
 			break
 		}
-		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].PrevHash].Curr_hash
+		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].PrevHash].CurrHash
 	}
 
 	response := make([]ExtendedBlock, 0)

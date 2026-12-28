@@ -56,7 +56,10 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 }
 
 func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
-	if len(block.Body) <= 2 {
+	if block.IsGenesis() {
+		return true
+	}
+	if len(block.Body) < 2 {
 		return false
 	}
 	coinB := GetCoinbase(block.BlockNumber, block.Body[len(block.Body)-2].Receiver)
@@ -107,12 +110,9 @@ func (sess *Session) PrepareTransactions() {
 	result.Version = "0.1"
 	result.Created = time.Now()
 	result.Difficulty = 20
-	result.PrevHash = sess.currentBranch.Curr_hash
+	result.PrevHash = sess.currentBranch.CurrHash
 
 	result.Body = sess.FindEligibleSet(&result)
-	if len(result.Body) == 0 {
-		return
-	}
 
 	result.Body = append(result.Body,
 		GetFees(result, sess.myself.Key))
@@ -137,7 +137,7 @@ func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 	if block.Accumulated.Cmp(&sess.currentBranch.Accumulated) <= 0 {
 		return
 	}
-	blockPointer := block.Curr_hash
+	blockPointer := block.CurrHash
 	chain := make([][32]byte, 0)
 	for {
 		chain = append(chain, blockPointer)
@@ -159,7 +159,7 @@ func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 	var balances SystemBalances
 	balances = NewPersistentMap[PublicKey, uint64]()
 
-	for i := len(chain) - 2; i >= 0; i-- {
+	for i := len(chain) - 1; i >= 0; i-- {
 		valid := ValidateAndApplyBlock(&balances, sess.blockStorage[chain[i]])
 		if !valid {
 			sess.blockStorage[chain[i]].Status = Invalid
@@ -170,7 +170,7 @@ func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 
 	sess.currentBranch = *block
 	sess.currentBalances = balances
-	sess.currentlyMining = nil
+	sess.AbortPrepareTransactions()
 }
 
 func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
@@ -180,13 +180,13 @@ func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
 	previous := sess.blockStorage[block.PrevHash]
 
 	accumulatedDiff := big.NewInt(1)
-	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.Curr_hash))
+	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.CurrHash))
 	extBlock.Accumulated = *accumulatedDiff
 	extBlock.BlockNumber = previous.BlockNumber + 1
 	extBlock.Previous = sess.blockStorage[block.PrevHash]
 	extBlock.Status = NotChecked
 
-	sess.blockStorage[extBlock.Curr_hash] = &extBlock
+	sess.blockStorage[extBlock.CurrHash] = &extBlock
 
 	return &extBlock
 }
@@ -195,7 +195,7 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	if BlockDifficulty(block.Curr_hash) < 20 {
+	if BlockDifficulty(block.CurrHash) < 20 {
 		return
 	}
 	if !block.ValidateHash() {
@@ -215,9 +215,5 @@ func (sess *Session) ValidateBlock(block HashBlock) {
 	extBlock := sess.AddPreValidatedBlock(&block)
 
 	sess.ConsiderAsNewMain(extBlock)
-
-}
-
-func SendBlockTo(block HashBlock, host Host) {
 
 }

@@ -10,6 +10,8 @@ func main() {
 	wg := sync.WaitGroup{}
 
 	master1 := NewSession(8080)
+	master2 := NewSession(8081)
+
 	controller1 := CreateMaintainedSession(master1, os.Stdin, os.Stdout)
 
 	wg.Go(func() {
@@ -19,7 +21,6 @@ func main() {
 	fileIn, err1 := os.Open("commandsInput.txt")
 	fileOut, err2 := os.Create("commandsOutput.txt")
 	if err1 == nil && err2 == nil {
-		master2 := NewSession(8081)
 		controller2 := CreateMaintainedSession(master2, fileIn, fileOut)
 
 		wg.Go(func() {
