@@ -67,7 +67,7 @@ func (master *SessionController) MineBlocks() {
 	rng := rand.New(pcg)
 	for master.IsRunning() {
 
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 
 		master.session.globalMutex.Lock()
 		toMine := master.session.currentlyMining

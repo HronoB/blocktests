@@ -118,7 +118,6 @@ func (sess *Session) ConfirmHost(other *Host) {
 	sess.globalMutex.Lock()
 	sess.confirmedHosts[other.GetAddress()] = *other
 	sess.globalMutex.Unlock()
-
 }
 
 func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {

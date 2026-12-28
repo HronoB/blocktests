@@ -66,7 +66,7 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 	}
 
 	response := make([]ExtendedBlock, 0)
-	if req.Delta <= 0 {
+	if req.Delta < 0 {
 		extBlockPointer := *sess.blockStorage[blockPointer]
 		if extBlockPointer.IsGenesis() {
 			extBlockPointer = sess.currentBranch

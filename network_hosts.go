@@ -43,7 +43,7 @@ func (sess *Session) HandshakeHandler(w http.ResponseWriter, r *http.Request) {
 func (sess *Session) HandshakeHost(host *Host) {
 	for range 5 {
 		client := http.Client{Timeout: 200 * time.Millisecond}
-		body, _ := json.Marshal(sess.myself)
+		body, _ := json.Marshal(&sess.myself)
 		req, errRequest := client.Post(host.GetHttp("handshake"), "application/json",
 			bytes.NewReader(body))
 		if errRequest != nil {
