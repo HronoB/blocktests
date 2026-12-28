@@ -26,7 +26,7 @@ func (que *Queue[T]) Pour_() {
 	slices.Reverse(que.second)
 }
 
-func (que *Queue[T]) Pop(val T) T {
+func (que *Queue[T]) Pop() T {
 	que.Pour_()
 	n := len(que.second) - 1
 	result := que.second[n]

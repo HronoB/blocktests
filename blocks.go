@@ -92,11 +92,38 @@ type HashBlock struct {
 	curr_hash [32]byte
 }
 
+func BlockDifficulty(data [32]byte) uint {
+	var result uint
+	hsh := big.NewInt(0).SetBytes(data[:])
+	for i := range hsh.BitLen() {
+		if hsh.Bit(i) == 1 {
+			break
+		}
+		result++
+	}
+	return result
+}
+
 func (block *HashBlock) IsGenesis() bool {
 	if slices.Equal(block.curr_hash[:], Genesis.curr_hash[:]) {
 		return true
 	}
 	return false
+}
+
+func (block *HashBlock) ValidateHash() bool {
+	if block.IsGenesis() {
+		return true
+	}
+	var nDigest = GetInnerBlockHashV1(&block.InnerBlock)
+	var nHash = append(nDigest[:], block.nonce[:]...)
+	if sha256.Sum256(nHash) != block.curr_hash {
+		return false
+	}
+	if block.body == nil {
+		return false
+	}
+	return true
 }
 
 type ExtendedBlock struct {
@@ -124,25 +151,16 @@ func CreateHashBlock(data []Transaction, prev *HashBlock) HashBlock {
 
 func FindNonce(block *HashBlock, maxAttempts int, rand2 *rand.Rand) int {
 	buffer := make([]byte, 0)
-	buffer = append(buffer, make([]byte, 32)...)
 	buffer = append(buffer, block.digest[:]...)
+	buffer = append(buffer, make([]byte, 32)...)
 
-	bitset := big.NewInt(0)
 	for range maxAttempts {
 		for i := 32; i < 64; i += 8 {
 			binary.LittleEndian.PutUint64(buffer[i:i+8], rand2.Uint64())
 		}
 		hsh := sha256.Sum256(buffer)
-		bitset.SetBytes(hsh[:])
 
-		var valid uint = 1
-		for i := range block.difficulty {
-			if bitset.Bit(int(i)) == 1 {
-				valid = 0
-				break
-			}
-		}
-		if valid == 1 {
+		if BlockDifficulty(hsh) >= block.difficulty {
 			block.nonce = [32]byte(buffer[32:])
 			return 1
 		}

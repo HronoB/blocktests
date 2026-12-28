@@ -25,10 +25,10 @@ type Session struct {
 	addedHosts     []Host
 	confirmedHosts map[string]Host
 
-	blockStorage  map[[32]byte]ExtendedBlock
+	blockStorage  map[[32]byte]*ExtendedBlock
 	currentBranch ExtendedBlock
 
-	blocksIncoming     []HashBlock
+	blocksIncoming     Queue[HashBlock]
 	transactionsBuffer Queue[Transaction]
 }
 
@@ -46,7 +46,7 @@ func (sess *Session) Stop() {
 
 func (sess *Session) SuggestBlock(block *HashBlock) {
 	sess.globalMutex.Lock()
-	sess.blocksIncoming = append(sess.blocksIncoming, *block)
+	sess.blocksIncoming.Push(*block)
 	sess.globalMutex.Unlock()
 }
 
@@ -62,14 +62,14 @@ func NewSession(port int) *Session {
 	result.confirmedHosts = make(map[string]Host, 0)
 	result.addedHosts = make([]Host, 0)
 
-	result.blockStorage = make(map[[32]byte]ExtendedBlock, 0)
+	result.blockStorage = make(map[[32]byte]*ExtendedBlock, 0)
 	extGenesis := ExtendedBlock{
 		HashBlock:   Genesis,
 		accumulated: *big.NewInt(0),
 		previous:    nil,
 	}
 	result.currentBranch = extGenesis
-	result.blockStorage[extGenesis.curr_hash] = extGenesis
+	result.blockStorage[extGenesis.curr_hash] = &extGenesis
 
 	result.alive = 1
 
@@ -115,19 +115,60 @@ func (sess *Session) ConfirmHost(other *Host) {
 
 }
 
+func (sess *Session) ValidateTransactions(block HashBlock) bool {
+	return false
+}
+func (sess *Session) ConsiderAsNewMain(block ExtendedBlock) {
+
+}
+func (sess *Session) ValidateBlock(block HashBlock) {
+	defer sess.globalMutex.Unlock()
+	sess.globalMutex.Lock()
+
+	if !block.ValidateHash() {
+		return
+	}
+	if _, exists := sess.blockStorage[block.prev_hash]; !exists {
+		return //todo: check if missing parent
+	}
+	previous := sess.blockStorage[block.prev_hash]
+	if previous.created.After(block.created) {
+		return
+	}
+	if !sess.ValidateTransactions(block) {
+		return
+	}
+
+	var extBlock ExtendedBlock
+	extBlock.HashBlock = block
+
+	accumulatedDiff := big.NewInt(1)
+	accumulatedDiff.Rsh(accumulatedDiff, BlockDifficulty(block.curr_hash))
+	extBlock.accumulated = *accumulatedDiff
+	extBlock.previous = sess.blockStorage[block.prev_hash]
+
+	sess.blockStorage[extBlock.curr_hash] = &extBlock
+
+	sess.ConsiderAsNewMain(extBlock)
+
+}
+
 func (sess *Session) Maintain() int {
 	if len(sess.addedHosts) > 0 {
 		sess.HandshakeHost(&sess.addedHosts[len(sess.addedHosts)-1])
+
 		sess.globalMutex.Lock()
 		sess.addedHosts = sess.addedHosts[:len(sess.addedHosts)-1]
 		sess.globalMutex.Unlock()
 		return 1
 	}
-	if len(sess.blocksIncoming) > 0 {
+	if sess.blocksIncoming.Length() > 0 {
 
 		sess.globalMutex.Lock()
-		sess.blocksIncoming = sess.blocksIncoming[:len(sess.blocksIncoming)-1]
+		toTest := sess.blocksIncoming.Pop()
 		sess.globalMutex.Unlock()
+
+		sess.ValidateBlock(toTest)
 		return 1
 	}
 	return 0

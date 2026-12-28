@@ -72,13 +72,13 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 			if extBlockPointer.IsGenesis() {
 				break
 			}
-			extBlockPointer = sess.blockStorage[extBlockPointer.prev_hash]
+			extBlockPointer = *sess.blockStorage[extBlockPointer.prev_hash]
 		}
 		slices.Reverse(response)
 	} else {
 		fullBranch = fullBranch[:min(int64(len(fullBranch)), req.Delta+1)]
 		for i := range req.Delta + 1 {
-			response = append(response, sess.blockStorage[fullBranch[i]])
+			response = append(response, *sess.blockStorage[fullBranch[i]])
 		}
 	}
 
