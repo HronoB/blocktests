@@ -98,6 +98,7 @@ func (sess *Session) SetHandlers() {
 	sess.mux.HandleFunc("/info/mainchain", sess.RequestMainChainHandler)
 	sess.mux.HandleFunc("/info/otherhosts", sess.ShareOtherHostsHandler)
 	sess.mux.HandleFunc("/info/systeminfo", sess.RequestSystemInfoHandler)
+	sess.mux.HandleFunc("/info/wallet", sess.RequestWalletInfoHandler)
 
 	go func() {
 		http.ListenAndServe(fmt.Sprintf(":%d", sess.myself.Port), sess.mux)

@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"net/http"
 	"slices"
+	"time"
 )
 
 func (sess *Session) TransactionHandler(w http.ResponseWriter, r *http.Request) {
@@ -103,5 +104,31 @@ func (sess *Session) RequestSystemInfoHandler(w http.ResponseWriter, r *http.Req
 	var result JsonSystemInfo
 	result.ExpectedFee = 100
 	result.MainBranchAccumulated = sess.GetCurrentBranch().accumulated
+	json.NewEncoder(w).Encode(result)
+}
+
+type JsonWalletInfo struct {
+	LastAccess time.Time
+	Balance    uint64
+}
+
+func (sess *Session) RequestWalletInfoHandler(w http.ResponseWriter, r *http.Request) {
+
+	var req PublicKey
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		return
+	}
+
+	balance, ok := sess.currentBalances.Get(req)
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+
+	var result JsonWalletInfo
+	result.LastAccess = time.Time{}
+	result.Balance = balance
+
 	json.NewEncoder(w).Encode(result)
 }
