@@ -20,7 +20,7 @@ type SessionController struct {
 }
 
 func (master *SessionController) IsRunning() bool {
-	return master.session.alive != 0
+	return master.session.alive.Load() != 0
 }
 
 func (master *SessionController) HandleCommand(comm string) int {

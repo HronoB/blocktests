@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,7 +24,7 @@ type Session struct {
 	mux              *http.ServeMux
 	lightweightTasks sync.WaitGroup
 
-	alive     int
+	alive     atomic.Int32
 	logger    io.Writer
 	logReader io.Reader
 
@@ -44,7 +45,7 @@ type Session struct {
 
 func (sess *Session) Stop() {
 	sess.globalMutex.Lock()
-	sess.alive = 0
+	sess.alive.Store(0)
 	sess.globalMutex.Unlock()
 }
 
@@ -83,7 +84,7 @@ func NewSession(port int) *Session {
 	result.SetDefaults()
 
 	result.myKey = GeneratePrivate(rand.New(rand.NewPCG(
-		uint64(time.Now().Nanosecond()), 12314)), 256)
+		uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano()))), 256)
 	result.myself.Key = result.myKey.GetPublic()
 	result.myself.Port = port
 	result.myself.Ipaddress = net.ParseIP("127.0.0.1")
@@ -100,7 +101,7 @@ func NewSession(port int) *Session {
 	result.currentBranch = extGenesis
 	result.blockStorage[extGenesis.CurrHash] = &extGenesis
 
-	result.alive = 1
+	result.alive.Store(1)
 
 	result.logReader, result.logger = io.Pipe()
 
@@ -155,7 +156,7 @@ func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
 
 				_, err := client.Post(host.GetHttp("inbound/spreadblock"),
 					"application/json", bytes.NewReader(body))
-				if err != nil {
+				if err == nil {
 					break
 				}
 

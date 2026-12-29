@@ -42,11 +42,15 @@ func (key *PrivateKey) GetPublic() PublicKey {
 }
 
 func (key *PrivateKey) Sign(digest *big.Int) *big.Int {
-	return BigIntPower(digest, key.d, key.n)
+	nDigest := big.NewInt(0).Set(digest)
+	nDigest.Mod(nDigest, key.n)
+	return BigIntPower(nDigest, key.d, key.n)
 }
 func (key *PublicKey) Validate(digest []byte, sign *big.Int) int {
+	nDigest := big.NewInt(0).SetBytes(digest)
+	nDigest.Mod(nDigest, &key.Mod)
 	val := BigIntPower(sign, &key.Ein, &key.Mod)
-	if big.NewInt(0).SetBytes(digest).Cmp(val) == 0 {
+	if nDigest.Cmp(val) == 0 {
 		return 1
 	}
 	return 0
@@ -87,7 +91,7 @@ func TestPrime(val *big.Int, rand2 *rand.Rand) int {
 	}
 	odd := big.NewInt(0).Rsh(big.NewInt(0).Set(sb), uint(d))
 	for range 50 {
-		base := RandomBigInt(rand2, val.BitLen())
+		base := RandomBigInt(rand2, (val.BitLen()-1)/8+1)
 		base.Mod(base, big.NewInt(0).Sub(val, BIG_CONST[3]))
 		base.Add(base, big.NewInt(2))
 		base = BigIntPower(base, odd, val)

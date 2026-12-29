@@ -61,7 +61,7 @@ func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
 	result.Sender = RewardCoinbase
 	result.Receiver = rec
 	result.Fee = 0
-	result.Sum = 100_000 / (blockNumber + 10)
+	result.Sum = 100_000 / (blockNumber + 2)
 	return result
 }
 

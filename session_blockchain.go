@@ -47,6 +47,9 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 	if !ok {
 		return false
 	}
+	if (trx.Sum+trx.Fee < trx.Sum) || (trx.Sum+trx.Fee < trx.Fee) {
+		return false
+	}
 	if balance < trx.Sum+trx.Fee {
 		return false
 	}
@@ -216,6 +219,9 @@ func (sess *Session) ValidateBlock(block HashBlock) *ExtendedBlock {
 		return nil
 	}
 	if !block.ValidateHash() {
+		return nil
+	}
+	if !block.IsGenesis() && block.CurrHash == block.PrevHash {
 		return nil
 	}
 	if _, exists := sess.blockStorage[block.PrevHash]; !exists {
