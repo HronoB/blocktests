@@ -2,9 +2,14 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"math/big"
+	"math/rand/v2"
 	"os"
 	"strconv"
 	"sync"
+	"time"
 )
 
 type NullWriter struct{}
@@ -13,7 +18,37 @@ func (w NullWriter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
+func BenchmarkKeys() {
+	pcg := rand.NewPCG(uint64(time.Now().Nanosecond()), uint64(time.Now().Nanosecond()))
+	rng := rand.New(pcg)
+	tests := 5
+
+	prKeys := make([]PrivateKey, tests)
+	pbKeys := make([]PublicKey, tests)
+	signs := make([]*big.Int, tests)
+	buffer := big.NewInt(0)
+
+	fmt.Println("started")
+	for i := range tests {
+		prKeys[i] = GeneratePrivate(rng, 256)
+	}
+	fmt.Println("generated private")
+	for i := range tests {
+		pbKeys[i] = prKeys[i].GetPublic()
+	}
+	fmt.Println("generated public")
+	for i := range tests {
+		message := "message"
+		hsh := sha256.Sum256([]byte(message))
+		signs[i] = prKeys[i].Sign(buffer.SetBytes(hsh[:]))
+	}
+	fmt.Println("signed messages")
+
+}
+
 func main() {
+
+	BenchmarkKeys()
 
 	wg := sync.WaitGroup{}
 
