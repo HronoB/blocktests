@@ -38,9 +38,10 @@ type Session struct {
 
 	transactionsBuffer UnorderedQueue[Transaction]
 
-	branchMutex     sync.Mutex
-	currentBranch   ExtendedBlock
-	currentBalances SystemBalances
+	branchMutex         sync.Mutex
+	currentBranch       ExtendedBlock
+	currentBalances     SystemBalances
+	transactionsApplied PersistentMap[ByteArray, *struct{}]
 }
 
 func (sess *Session) Stop() {

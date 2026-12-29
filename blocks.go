@@ -30,6 +30,26 @@ var (
 	}
 )
 
+const (
+	MaxTransactionTime = 2 * time.Minute
+)
+
+type ByteArray [32]byte
+
+func (self ByteArray) Hash() uint64 {
+	var result uint64
+	for i := range 4 {
+		result ^= binary.LittleEndian.Uint64(self[i*8 : i*8+8])
+	}
+	return result
+}
+func (self ByteArray) Equal(other ByteArray) int {
+	if self == other {
+		return 1
+	}
+	return 0
+}
+
 type Transaction struct {
 	Sender   PublicKey
 	Receiver PublicKey
@@ -107,8 +127,7 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	buffer = append(buffer, []byte(block.Version)...)
 
 	buffer = binary.LittleEndian.AppendUint64(buffer, uint64(block.Created.Unix()))
-
-	binary.LittleEndian.AppendUint32(buffer, uint32(block.Difficulty))
+	buffer = binary.LittleEndian.AppendUint32(buffer, uint32(block.Difficulty))
 
 	for i := 0; i < 32; i += 8 {
 		buffer = append(buffer, byte(block.Difficulty>>i))
@@ -119,7 +138,7 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	for i := range len(block.Body) {
 		hsh := block.Body[i].RawHash()
 		for j := range 32 {
-			trxs[j] ^= hsh[i]
+			trxs[j] ^= hsh[j]
 		}
 	}
 

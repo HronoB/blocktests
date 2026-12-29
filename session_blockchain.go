@@ -32,7 +32,7 @@ func PreValidateTransaction(block *InnerBlock, trx *Transaction) bool {
 	if trx.Created.After(block.Created) {
 		return false
 	}
-	if trx.Created.Before(block.Created.Add(-10 * time.Minute)) {
+	if trx.Created.Before(block.Created.Add(-MaxTransactionTime)) {
 		return false
 	}
 	transactionDigest := trx.RawHash()
