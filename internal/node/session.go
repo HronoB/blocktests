@@ -34,7 +34,8 @@ type Session struct {
 
 	blockStorage map[[32]byte]*chain.ExtendedBlock
 
-	blocksIncoming  collections.Queue[chain.HashBlock]
+	blocksHanging   []chain.HashBlock
+	blocksIncoming  collections.Treap[*chain.HashBlock]
 	currentlyMining *chain.InnerBlock
 
 	transactionsBuffer collections.UnorderedQueue[chain.Transaction]
@@ -50,7 +51,7 @@ func (sess *Session) SetDefaults() {
 	sess.transactionsBuffer = collections.NewUnorderedQueue(func(trx chain.Transaction) int64 {
 		return big.NewInt(0).And(&trx.Sign, big.NewInt(math.MaxInt64)).Int64()
 	})
-	sess.blocksIncoming = collections.NewQueue[chain.HashBlock]()
+	sess.blocksIncoming = collections.NewTreap[*chain.HashBlock]()
 
 	sess.confirmedHosts = make(map[string]Host)
 	sess.addedHosts = make([]Host, 0)

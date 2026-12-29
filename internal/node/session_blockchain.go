@@ -54,7 +54,7 @@ func ValidateAndApplyTransaction(state *SystemBalances, dedup *SystemTransaction
 	return true
 }
 
-func ValidateAndApplyBlock(state *SystemBalances, dedup *SystemTransactions,
+func ValidateThenApplyBlock(state *SystemBalances, dedup *SystemTransactions,
 	block *chain.ExtendedBlock) bool {
 	for !dedup.Empty() {
 		oldest := *dedup.Begin()
@@ -64,6 +64,8 @@ func ValidateAndApplyBlock(state *SystemBalances, dedup *SystemTransactions,
 			break
 		}
 	}
+	tempDedup := collections.NewTreap[*chain.Transaction]()
+	tempBalance := state.Next()
 
 	if block.IsGenesis() {
 		return true
@@ -80,16 +82,24 @@ func ValidateAndApplyBlock(state *SystemBalances, dedup *SystemTransactions,
 		return false
 	}
 	for i := range len(block.Body) - 2 {
-		valid := ValidateAndApplyTransaction(state, dedup, &block.Body[i])
-		dedup.Insert(&block.Body[i])
+		valid := ValidateAndApplyTransaction(&tempBalance, dedup, &block.Body[i])
+		if tempDedup.Find(&block.Body[i]) != nil {
+			return false
+		}
+		tempDedup.Insert(&block.Body[i])
 		if !valid {
 			return false
 		}
 	}
-	balanceF, _ := state.Get(feesB.Receiver)
-	state.Set(feesB.Receiver, balanceF+feesB.Sum)
-	balanceC, _ := state.Get(coinB.Receiver)
-	state.Set(coinB.Receiver, balanceC+coinB.Sum)
+	balanceF, _ := tempBalance.Get(feesB.Receiver)
+	tempBalance.Set(feesB.Receiver, balanceF+feesB.Sum)
+	balanceC, _ := tempBalance.Get(coinB.Receiver)
+	tempBalance.Set(coinB.Receiver, balanceC+coinB.Sum)
+
+	tempBalance.Compress(nil)
+	for _, elem := range tempDedup.ToSlice() {
+		dedup.Insert(elem)
+	}
 
 	return true
 }
@@ -158,6 +168,7 @@ func PreValidateBlock(block chain.HashBlock) bool {
 	}
 	return true
 }
+
 func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 	defer sess.branchMutex.Unlock()
 	defer sess.globalMutex.Unlock()
@@ -168,6 +179,13 @@ func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 		return
 	}
 	if block.Accumulated.Cmp(&sess.currentBranch.Accumulated) <= 0 {
+		return
+	}
+	if block.PrevHash == sess.currentBranch.CurrHash {
+		valid := ValidateThenApplyBlock(&sess.currentBalances, &sess.transactionsApplied, block)
+		if valid {
+			sess.currentBranch = *block
+		}
 		return
 	}
 	blockPointer := block.CurrHash
@@ -194,7 +212,7 @@ func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 	appliedAlready := collections.NewTreap[*chain.Transaction]()
 
 	for i := len(backwardsChain) - 1; i >= 0; i-- {
-		valid := ValidateAndApplyBlock(&balances, &appliedAlready,
+		valid := ValidateThenApplyBlock(&balances, &appliedAlready,
 			sess.blockStorage[backwardsChain[i]])
 		if !valid {
 			sess.blockStorage[backwardsChain[i]].Status = chain.Invalid
@@ -242,7 +260,8 @@ func (sess *Session) ValidateBlock(block chain.HashBlock) *chain.ExtendedBlock {
 		return nil
 	}
 	if _, exists := sess.blockStorage[block.PrevHash]; !exists {
-		return nil // (late) todo: check if missing parent
+		sess.blocksHanging = append(sess.blocksHanging, block)
+		return nil
 	}
 	previous := sess.blockStorage[block.PrevHash]
 	if previous.Created.After(block.Created) {

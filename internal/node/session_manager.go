@@ -115,7 +115,7 @@ func (master *SessionController) MineBlocks() {
 		master.session.PropagateOwnBlock(ext)
 
 		master.session.globalMutex.Lock()
-		ValidateAndApplyBlock(&master.session.currentBalances,
+		ValidateThenApplyBlock(&master.session.currentBalances,
 			&master.session.transactionsApplied, ext)
 		master.session.currentBranch = *ext
 		master.session.currentlyMining = nil
@@ -162,6 +162,19 @@ func (master *SessionController) Run() {
 	wg.Go(func() {
 		for master.IsRunning() {
 			io.Copy(master.output, master.session.logReader)
+		}
+	})
+
+	//refresh Hhsts
+	wg.Go(func() {
+		rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano())))
+		for master.IsRunning() {
+			time.Sleep(2000 * time.Millisecond)
+			availiableHosts := master.session.GetConfirmedHostsList()
+			if len(availiableHosts) == 0 {
+				continue
+			}
+			master.session.UpdateAvailiableHosts(&availiableHosts[rng.IntN(len(availiableHosts))])
 		}
 	})
 

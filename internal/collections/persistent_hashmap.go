@@ -32,3 +32,18 @@ func (self *PersistentMap[Key, Value]) Next() PersistentMap[Key, Value] {
 	result.previous = self
 	return result
 }
+
+func (self *PersistentMap[Key, Value]) Compress(
+	ignore *PersistentMap[Key, Value]) PersistentMap[Key, Value] {
+
+	layerPtr := self
+	for layerPtr.previous != ignore {
+		for _, arr := range layerPtr.current.buckets {
+			for _, pr := range arr {
+				layerPtr.previous.Set(pr.first, pr.second)
+			}
+		}
+		layerPtr = layerPtr.previous
+	}
+	return *layerPtr
+}

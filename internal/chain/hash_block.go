@@ -14,6 +14,10 @@ type HashBlock struct {
 	CurrHash [32]byte
 }
 
+func (block *HashBlock) Compare(other *HashBlock) int {
+	return block.Created.Compare(other.Created)
+}
+
 func (block *HashBlock) IsGenesis() bool {
 	if slices.Equal(block.CurrHash[:], Genesis.CurrHash[:]) {
 		return true

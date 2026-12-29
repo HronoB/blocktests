@@ -92,6 +92,7 @@ func main() {
 
 	for i := range parall {
 		command := "echo " + strconv.Itoa(i) + "\n" +
+			"wait " + strconv.Itoa(i*2000) + "\n" +
 			"add-host 127.0.0.1 8080" + "\n"
 		reader := bytes.NewReader([]byte(command))
 

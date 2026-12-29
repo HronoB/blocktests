@@ -35,7 +35,7 @@ func (sess *Session) GetConfirmedHostsList() []Host {
 
 func (sess *Session) SuggestBlock(block *chain.HashBlock) {
 	sess.globalMutex.Lock()
-	sess.blocksIncoming.PushFront(*block)
+	sess.blocksIncoming.Insert(block)
 	sess.globalMutex.Unlock()
 }
 
@@ -59,12 +59,13 @@ func (sess *Session) Maintain() int {
 		}
 		return 1
 	}
-	if sess.blocksIncoming.Length() > 0 {
-		toTest := sess.blocksIncoming.PopBack()
+	if !sess.blocksIncoming.Empty() {
+		toTest := *sess.blocksIncoming.Begin()
+		sess.blocksIncoming.Remove(toTest)
 		_, alreadyAdded := sess.blockStorage[toTest.CurrHash]
 		sess.globalMutex.Unlock()
 		if !alreadyAdded {
-			if candidateForMain := sess.ValidateBlock(toTest); candidateForMain != nil {
+			if candidateForMain := sess.ValidateBlock(*toTest); candidateForMain != nil {
 				sess.lightweightTasks.Go(func() {
 					sess.ResendBlock(candidateForMain)
 				})
@@ -78,6 +79,11 @@ func (sess *Session) Maintain() int {
 
 		sess.PrepareTransactions()
 
+		return 1
+	}
+	if len(sess.blocksHanging) > 5 {
+		sess.globalMutex.Unlock()
+		sess.RepairHangingBlocks()
 		return 1
 	}
 	sess.globalMutex.Unlock()
