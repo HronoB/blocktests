@@ -106,6 +106,13 @@ func (self *Treap[T]) Remove(val T) {
 	self.root = TreapMerge(lft, rgt)
 }
 
+func (self *Treap[T]) Empty() bool {
+	return self.root == nil
+}
+func (self *Treap[T]) Begin() *T {
+	return &self.root.Begin().value
+}
+
 func (self *Treap[T]) Find(val T) *T {
 	if self.root == nil {
 		return nil

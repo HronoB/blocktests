@@ -41,6 +41,8 @@ func (sess *Session) SuggestBlock(block *chain.HashBlock) {
 
 func (sess *Session) Stop() {
 	sess.globalMutex.Lock()
+	sess.logReader.Close()
+	sess.logger.Close()
 	sess.alive.Store(0)
 	sess.globalMutex.Unlock()
 }
@@ -52,7 +54,9 @@ func (sess *Session) Maintain() int {
 		sess.addedHosts = sess.addedHosts[:len(sess.addedHosts)-1]
 		sess.globalMutex.Unlock()
 
-		sess.HandshakeHost(toHandshake)
+		if toHandshake.GetAddress() != sess.myself.GetAddress() {
+			sess.HandshakeHost(toHandshake)
+		}
 		return 1
 	}
 	if sess.blocksIncoming.Length() > 0 {

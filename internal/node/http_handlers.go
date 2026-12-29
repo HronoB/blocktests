@@ -21,7 +21,7 @@ func (sess *Session) HandshakeHandler(w http.ResponseWriter, r *http.Request) {
 	sess.ConfirmHost(&other)
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(sess.myself)
+	json.NewEncoder(w).Encode(&sess.myself)
 }
 
 func (sess *Session) TransactionHandler(w http.ResponseWriter, r *http.Request) {

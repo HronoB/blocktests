@@ -56,6 +56,14 @@ func ValidateAndApplyTransaction(state *SystemBalances, dedup *SystemTransaction
 
 func ValidateAndApplyBlock(state *SystemBalances, dedup *SystemTransactions,
 	block *chain.ExtendedBlock) bool {
+	for !dedup.Empty() {
+		oldest := *dedup.Begin()
+		if oldest.Created.Before(block.Created.Add(-chain.MaxTransactionTime)) {
+			dedup.Remove(oldest)
+		} else {
+			break
+		}
+	}
 
 	if block.IsGenesis() {
 		return true
@@ -183,10 +191,10 @@ func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 	}
 	var balances SystemBalances
 	balances = collections.NewPersistentMap[collections.PublicKey, uint64]()
-	appliedAlreaady := collections.NewTreap[*chain.Transaction]()
+	appliedAlready := collections.NewTreap[*chain.Transaction]()
 
 	for i := len(backwardsChain) - 1; i >= 0; i-- {
-		valid := ValidateAndApplyBlock(&balances, &appliedAlreaady,
+		valid := ValidateAndApplyBlock(&balances, &appliedAlready,
 			sess.blockStorage[backwardsChain[i]])
 		if !valid {
 			sess.blockStorage[backwardsChain[i]].Status = chain.Invalid
@@ -197,6 +205,7 @@ func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 
 	sess.currentBranch = *block
 	sess.currentBalances = balances
+	sess.transactionsApplied = appliedAlready
 	sess.AbortPrepareTransactions()
 }
 

@@ -26,8 +26,8 @@ type Session struct {
 	lightweightTasks sync.WaitGroup
 
 	alive     atomic.Int32
-	logger    io.Writer
-	logReader io.Reader
+	logger    *io.PipeWriter
+	logReader *io.PipeReader
 
 	addedHosts     []Host
 	confirmedHosts map[string]Host

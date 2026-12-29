@@ -23,9 +23,6 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	buffer = binary.LittleEndian.AppendUint64(buffer, uint64(block.Created.Unix()))
 	buffer = binary.LittleEndian.AppendUint32(buffer, uint32(block.Difficulty))
 
-	for i := 0; i < 32; i += 8 {
-		buffer = append(buffer, byte(block.Difficulty>>i))
-	}
 	buffer = append(buffer, block.PrevHash[:]...)
 
 	var trxs [32]byte
