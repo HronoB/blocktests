@@ -25,8 +25,8 @@ func PreValidateTransaction(block *chain.InnerBlock, trx *chain.Transaction) boo
 	if trx.Created.Before(block.Created.Add(-chain.MaxTransactionTime)) {
 		return false
 	}
-	transactionDigest := trx.RawHash()
-	if trx.Sender.Validate(transactionDigest[:], &trx.Sign) == 0 {
+	transactionDigest := trx.Digest()
+	if trx.Sender.Validate(transactionDigest.Bytes(), &trx.Sign) == 0 {
 		return false
 	}
 	return true

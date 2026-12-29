@@ -88,6 +88,14 @@ func (trx *Transaction) RawHash() [32]byte {
 	return sha256.Sum256(buffer)
 }
 
+func (trx *Transaction) Digest() big.Int {
+	rawHash := trx.RawHash()
+	result := big.NewInt(0).SetBytes(rawHash[:])
+
+	result.Mod(result, &trx.Sender.Mod)
+	return *result
+}
+
 type GlobalTransactionsState int
 
 const (

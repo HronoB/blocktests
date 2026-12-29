@@ -46,7 +46,6 @@ func (key *PrivateKey) Sign(digest *big.Int) *big.Int {
 }
 func (key *PublicKey) Validate(digest []byte, sign *big.Int) int {
 	nDigest := big.NewInt(0).SetBytes(digest)
-	nDigest.Mod(nDigest, &key.Mod)
 	val := BigIntPower(sign, &key.Ein, &key.Mod)
 	if nDigest.Cmp(val) == 0 {
 		return 1
