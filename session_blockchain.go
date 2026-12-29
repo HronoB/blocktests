@@ -6,8 +6,8 @@ import (
 )
 
 func (sess *Session) GetCurrentBranch() ExtendedBlock {
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
+	defer sess.branchMutex.Unlock()
+	sess.branchMutex.Lock()
 	return sess.currentBranch
 }
 
@@ -105,7 +105,9 @@ func (sess *Session) FindEligibleSet(block *InnerBlock) []Transaction {
 }
 
 func (sess *Session) PrepareTransactions() {
+	defer sess.branchMutex.Unlock()
 	defer sess.globalMutex.Unlock()
+	sess.branchMutex.Lock()
 	sess.globalMutex.Lock()
 
 	var result InnerBlock
@@ -134,6 +136,9 @@ func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
 	return true
 }
 func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
+	defer sess.branchMutex.Unlock()
+	sess.branchMutex.Lock()
+
 	if block.Status == Invalid {
 		return
 	}
@@ -195,28 +200,28 @@ func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
 	return &extBlock
 }
 
-func (sess *Session) ValidateBlock(block HashBlock) {
+func (sess *Session) ValidateBlock(block HashBlock) *ExtendedBlock {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
 	if BlockDifficulty(block.CurrHash) < 20 {
-		return
+		return nil
 	}
 	if !block.ValidateHash() {
-		return
+		return nil
 	}
 	if _, exists := sess.blockStorage[block.PrevHash]; !exists {
-		return // (late) todo: check if missing parent
+		return nil // (late) todo: check if missing parent
 	}
 	previous := sess.blockStorage[block.PrevHash]
 	if previous.Created.After(block.Created) {
-		return
+		return nil
 	}
 	if !sess.ValidateTransactionsOnRandom(block) {
-		return
+		return nil
 	}
 
 	extBlock := sess.AddPreValidatedBlock(&block)
 
-	sess.ConsiderAsNewMain(extBlock)
+	return extBlock
 }

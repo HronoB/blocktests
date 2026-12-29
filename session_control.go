@@ -19,8 +19,9 @@ type Session struct {
 	myself Host
 	myKey  PrivateKey
 
-	globalMutex sync.Mutex
-	mux         *http.ServeMux
+	globalMutex      sync.Mutex
+	mux              *http.ServeMux
+	lightweightTasks sync.WaitGroup
 
 	alive     int
 	logger    io.Writer
@@ -29,14 +30,16 @@ type Session struct {
 	addedHosts     []Host
 	confirmedHosts map[string]Host
 
-	blockStorage  map[[32]byte]*ExtendedBlock
-	currentBranch ExtendedBlock
+	blockStorage map[[32]byte]*ExtendedBlock
 
 	blocksIncoming  Queue[HashBlock]
 	currentlyMining *InnerBlock
 
 	transactionsBuffer UnorderedQueue[Transaction]
-	currentBalances    SystemBalances
+
+	branchMutex     sync.Mutex
+	currentBranch   ExtendedBlock
+	currentBalances SystemBalances
 }
 
 func (sess *Session) Stop() {
@@ -80,6 +83,8 @@ func NewSession(port int) *Session {
 		Accumulated: *big.NewInt(0),
 		previous:    nil,
 	}
+
+	result.currentBalances = NewPersistentMap[PublicKey, uint64]()
 	result.currentBranch = extGenesis
 	result.blockStorage[extGenesis.CurrHash] = &extGenesis
 
@@ -110,7 +115,11 @@ func (sess *Session) SetHandlers() {
 
 func (sess *Session) SuggestHost(addr net.IP, port int) {
 	sess.globalMutex.Lock()
-	sess.addedHosts = append(sess.addedHosts, Host{Ipaddress: addr, Port: port})
+	toAdd := Host{Ipaddress: addr, Port: port}
+	if _, exists := sess.confirmedHosts[toAdd.GetAddress()]; exists {
+		return
+	}
+	sess.addedHosts = append(sess.addedHosts, toAdd)
 	sess.globalMutex.Unlock()
 }
 
@@ -145,7 +154,6 @@ func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
 		})
 	}
 
-	sess.ConsiderAsNewMain(ext)
 	sess.globalMutex.Unlock()
 	wg.Wait()
 }
@@ -162,9 +170,18 @@ func (sess *Session) Maintain() int {
 	}
 	if sess.blocksIncoming.Length() > 0 {
 		toTest := sess.blocksIncoming.PopBack()
+		_, alreadyAdded := sess.blockStorage[toTest.CurrHash]
 		sess.globalMutex.Unlock()
-
-		sess.ValidateBlock(toTest)
+		if !alreadyAdded {
+			if candidateForMain := sess.ValidateBlock(toTest); candidateForMain != nil {
+				sess.lightweightTasks.Go(func() {
+					sess.ResendBlock(candidateForMain)
+				})
+				sess.globalMutex.Lock()
+				sess.ConsiderAsNewMain(candidateForMain)
+				sess.globalMutex.Unlock()
+			}
+		}
 		return 1
 	}
 	if sess.currentlyMining == nil {

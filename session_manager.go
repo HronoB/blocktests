@@ -6,7 +6,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,7 +15,8 @@ import (
 type SessionController struct {
 	session *Session
 
-	input, output *os.File
+	input  io.Reader
+	output io.Writer
 }
 
 func (master *SessionController) IsRunning() bool {
@@ -24,6 +24,8 @@ func (master *SessionController) IsRunning() bool {
 }
 
 func (master *SessionController) HandleCommand(comm string) int {
+
+	//fmt.Printf("Mux %s: %s\n", master.session.myself.GetAddress(), comm)
 
 	arguments := make([]string, 0)
 	arguments = strings.Split(comm, " ")
@@ -50,6 +52,12 @@ func (master *SessionController) HandleCommand(comm string) int {
 		ip := net.ParseIP(arguments[1])
 		port, _ := strconv.Atoi(arguments[2])
 		master.session.SuggestHost(ip, port)
+	case "wait":
+		if len(arguments) < 2 {
+			return -1
+		}
+		duration, _ := strconv.Atoi(arguments[1])
+		time.Sleep(time.Duration(duration) * time.Millisecond)
 	default:
 		fmt.Fprintf(master.output, "Unknown command: %s\n", name)
 	}
@@ -67,7 +75,7 @@ func (master *SessionController) MineBlocks() {
 	rng := rand.New(pcg)
 	for master.IsRunning() {
 
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
 
 		master.session.globalMutex.Lock()
 		toMine := master.session.currentlyMining
@@ -80,14 +88,32 @@ func (master *SessionController) MineBlocks() {
 
 		prepared := toMine.ToHashBlock()
 		found := FindNonce(&prepared, 100_000, rng)
-		if found == 1 {
-			master.session.globalMutex.Lock()
-			ext := master.session.AddPreValidatedBlock(&prepared)
-			ext.Status = Valid
-			master.session.globalMutex.Unlock()
 
-			master.session.PropagateOwnBlock(ext)
+		if found == 0 {
+			continue
 		}
+
+		master.session.branchMutex.Lock()
+		if master.session.currentBranch.CurrHash != prepared.PrevHash {
+			master.session.branchMutex.Unlock()
+			continue
+		}
+
+		master.session.globalMutex.Lock()
+
+		ext := master.session.AddPreValidatedBlock(&prepared)
+		ext.Status = Valid
+		master.session.globalMutex.Unlock()
+
+		master.session.PropagateOwnBlock(ext)
+
+		master.session.globalMutex.Lock()
+		ValidateAndApplyBlock(&master.session.currentBalances, ext)
+		master.session.currentBranch = *ext
+		master.session.currentlyMining = nil
+		master.session.globalMutex.Unlock()
+
+		master.session.branchMutex.Unlock()
 
 	}
 }
@@ -101,7 +127,7 @@ func (master *SessionController) MaintainSession() {
 	}
 }
 
-func CreateMaintainedSession(sess *Session, input, output *os.File) SessionController {
+func CreateMaintainedSession(sess *Session, input io.Reader, output io.Writer) SessionController {
 	result := SessionController{session: sess, input: input, output: output}
 	return result
 }
@@ -110,7 +136,7 @@ func (master *SessionController) UserCode() {
 	for master.IsRunning() {
 		time.Sleep(5 * time.Second)
 		fmt.Fprintf(master.session.logger, "Block count: %d\n",
-			master.session.currentBranch.BlockNumber)
+			master.session.GetCurrentBranch().BlockNumber)
 	}
 }
 

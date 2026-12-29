@@ -48,10 +48,12 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	latesBranch := sess.GetCurrentBranch()
+
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	blockPointer := sess.currentBranch.CurrHash
+	blockPointer := latesBranch.CurrHash
 	fullBranch := make([][32]byte, 0)
 	for {
 		fullBranch = append(fullBranch, blockPointer)
@@ -69,7 +71,7 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 	if req.Delta < 0 {
 		extBlockPointer := *sess.blockStorage[blockPointer]
 		if extBlockPointer.IsGenesis() {
-			extBlockPointer = sess.currentBranch
+			extBlockPointer = *sess.blockStorage[latesBranch.CurrHash]
 		}
 		for range -req.Delta + 1 {
 			response = append(response, extBlockPointer)
@@ -125,7 +127,9 @@ func (sess *Session) RequestWalletInfoHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	sess.branchMutex.Lock()
 	balance, ok := sess.currentBalances.Get(req)
+	sess.branchMutex.Unlock()
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
 		return
