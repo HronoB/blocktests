@@ -79,7 +79,7 @@ func (sess *Session) RepairHangingBlocks() {
 		var wg sync.WaitGroup
 		for hostIx := range allPools {
 			wg.Go(func() {
-				allPools[hostIx] = make([]chain.HashBlock, gossipSize)
+				allPools[hostIx] = make([]chain.HashBlock, 0)
 				client := http.Client{Timeout: 100 * time.Millisecond}
 				var request JsonMainChainRequest
 				for reqIx := range len(toAsk[hostIx]) {
@@ -91,15 +91,18 @@ func (sess *Session) RepairHangingBlocks() {
 					if errResp != nil {
 						continue
 					}
-					var resultingExtBlock chain.ExtendedBlock
+					var resultingExtBlock []chain.ExtendedBlock
 					err := json.NewDecoder(resp.Body).Decode(&resultingExtBlock)
-					allPools[hostIx][reqIx] = resultingExtBlock.HashBlock
+					for _, elem := range resultingExtBlock {
+						allPools[hostIx] = append(allPools[hostIx], elem.HashBlock)
+					}
 					if err != nil {
 						return
 					}
 				}
 			})
 		}
+		wg.Wait()
 		trustLevels := make(map[[32]byte]int)
 		for i := range allPools {
 			for j := range allPools[i] {
@@ -173,7 +176,7 @@ func (sess *Session) RepairHangingBlocks() {
 				graphStatus[blockPtr.CurrHash] = 1
 			}
 			prevJust, ok := justified[blockPtr.PrevHash]
-			if !ok {
+			if !ok || prevJust.IsGenesis() {
 				break
 			}
 			blockPtr = prevJust
@@ -188,6 +191,7 @@ func (sess *Session) RepairHangingBlocks() {
 		sess.blocksIncoming.Insert(&elem)
 	}
 	clear(sess.blocksHanging)
+	sess.blocksHanging = sess.blocksHanging[:0]
 	sess.globalMutex.Unlock()
 }
 

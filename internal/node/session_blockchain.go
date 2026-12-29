@@ -186,6 +186,7 @@ func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 		if valid {
 			sess.currentBranch = *block
 		}
+		sess.AbortPrepareTransactions()
 		return
 	}
 	blockPointer := block.CurrHash

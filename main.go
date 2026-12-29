@@ -87,7 +87,7 @@ func main() {
 
 	wg := sync.WaitGroup{}
 
-	parall := 5
+	parall := 10
 	controllers := make([]node.SessionController, parall)
 
 	for i := range parall {
