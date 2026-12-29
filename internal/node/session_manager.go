@@ -1,6 +1,7 @@
-package main
+package node
 
 import (
+	"blocktests/internal/chain"
 	"bufio"
 	"fmt"
 	"io"
@@ -17,6 +18,12 @@ type SessionController struct {
 
 	input  io.Reader
 	output io.Writer
+}
+
+func (master *SessionController) AttachSession(port int, input io.Reader, output io.Writer) {
+	master.session = NewSession(port)
+	master.input = input
+	master.output = output
 }
 
 func (master *SessionController) IsRunning() bool {
@@ -87,7 +94,7 @@ func (master *SessionController) MineBlocks() {
 		}
 
 		prepared := toMine.ToHashBlock()
-		found := FindNonce(&prepared, 100_000, rng)
+		found := chain.FindNonce(&prepared, 100_000, rng)
 
 		if found == 0 {
 			continue
@@ -102,7 +109,7 @@ func (master *SessionController) MineBlocks() {
 		master.session.globalMutex.Lock()
 
 		ext := master.session.AddPreValidatedBlock(&prepared)
-		ext.Status = Valid
+		ext.Status = chain.Valid
 		master.session.globalMutex.Unlock()
 
 		master.session.PropagateOwnBlock(ext)
@@ -125,11 +132,6 @@ func (master *SessionController) MaintainSession() {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}
-}
-
-func CreateMaintainedSession(sess *Session, input io.Reader, output io.Writer) SessionController {
-	result := SessionController{session: sess, input: input, output: output}
-	return result
 }
 
 func (master *SessionController) UserCode() {

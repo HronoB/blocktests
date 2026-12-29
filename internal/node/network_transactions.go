@@ -1,6 +1,8 @@
-package main
+package node
 
 import (
+	"blocktests/internal/chain"
+	"blocktests/internal/collections"
 	"encoding/json"
 	"math/big"
 	"net/http"
@@ -9,7 +11,7 @@ import (
 )
 
 func (sess *Session) TransactionHandler(w http.ResponseWriter, r *http.Request) {
-	var req Transaction
+	var req chain.Transaction
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -22,7 +24,7 @@ func (sess *Session) TransactionHandler(w http.ResponseWriter, r *http.Request) 
 }
 
 func (sess *Session) MinedBlockHandler(w http.ResponseWriter, r *http.Request) {
-	var req HashBlock
+	var req chain.HashBlock
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 
@@ -60,14 +62,14 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 		if blockPointer == req.Anchor {
 			break
 		}
-		if slices.Equal(blockPointer[:], Genesis.CurrHash[:]) {
+		if slices.Equal(blockPointer[:], chain.Genesis.CurrHash[:]) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		blockPointer = sess.blockStorage[sess.blockStorage[blockPointer].PrevHash].CurrHash
 	}
 
-	response := make([]ExtendedBlock, 0)
+	response := make([]chain.ExtendedBlock, 0)
 	if req.Delta < 0 {
 		extBlockPointer := *sess.blockStorage[blockPointer]
 		if extBlockPointer.IsGenesis() {
@@ -117,7 +119,7 @@ type JsonWalletInfo struct {
 
 func (sess *Session) RequestWalletInfoHandler(w http.ResponseWriter, r *http.Request) {
 
-	var req PublicKey
+	var req collections.PublicKey
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
 		return

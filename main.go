@@ -1,6 +1,8 @@
 package main
 
 import (
+	"blocktests/internal/collections"
+	"blocktests/internal/node"
 	"bytes"
 	"crypto/sha256"
 	"fmt"
@@ -23,14 +25,14 @@ func BenchmarkKeys() {
 	rng := rand.New(pcg)
 	tests := 5
 
-	prKeys := make([]PrivateKey, tests)
-	pbKeys := make([]PublicKey, tests)
+	prKeys := make([]collections.PrivateKey, tests)
+	pbKeys := make([]collections.PublicKey, tests)
 	signs := make([]*big.Int, tests)
 	buffer := big.NewInt(0)
 
 	fmt.Println("started")
 	for i := range tests {
-		prKeys[i] = GeneratePrivate(rng, 256)
+		prKeys[i] = collections.GeneratePrivate(rng, 256)
 	}
 	fmt.Println("generated private")
 	for i := range tests {
@@ -53,24 +55,18 @@ func main() {
 	wg := sync.WaitGroup{}
 
 	parall := 5
-	controllers := make([]SessionController, parall)
-	for i := range parall {
-		controllers[i].session = NewSession(8082 + i)
-	}
-
-	master1 := NewSession(8080)
-	master2 := NewSession(8081)
+	controllers := make([]node.SessionController, parall)
 
 	for i := range parall {
 		command := "echo " + strconv.Itoa(i) + "\n" +
 			"add-host 127.0.0.1 8080" + "\n"
 		reader := bytes.NewReader([]byte(command))
 
-		controllers[i] =
-			CreateMaintainedSession(controllers[i].session, reader, NullWriter{})
+		controllers[i].AttachSession(8082+i, reader, NullWriter{})
 	}
 
-	controller1 := CreateMaintainedSession(master1, os.Stdin, os.Stdout)
+	var controller1 node.SessionController
+	controller1.AttachSession(8080, os.Stdin, os.Stdout)
 
 	wg.Go(func() {
 		controller1.Run()
@@ -79,10 +75,11 @@ func main() {
 	fileIn, err1 := os.Open("commandsInput.txt")
 	fileOut, err2 := os.Create("commandsOutput.txt")
 	if err1 == nil && err2 == nil {
-		controller2 := CreateMaintainedSession(master2, fileIn, fileOut)
+		var master2 node.SessionController
+		master2.AttachSession(8081, fileIn, fileOut)
 
 		wg.Go(func() {
-			controller2.Run()
+			master2.Run()
 			fileIn.Close()
 			fileOut.Close()
 		})

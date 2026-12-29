@@ -1,4 +1,4 @@
-package main
+package collections
 
 type Hashable[T any] interface {
 	Hash() uint64

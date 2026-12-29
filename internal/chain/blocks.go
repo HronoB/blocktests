@@ -1,6 +1,7 @@
-package main
+package chain
 
 import (
+	"blocktests/internal/collections"
 	"crypto/sha256"
 	"encoding/binary"
 	"math/big"
@@ -20,11 +21,11 @@ var (
 		Nonce:      [32]byte{},
 		CurrHash:   [32]byte{},
 	}
-	RewardCoinbase = PublicKey{
+	RewardCoinbase = collections.PublicKey{
 		Mod: *big.NewInt(1),
 		Ein: *big.NewInt(0),
 	}
-	RewardFees = PublicKey{
+	RewardFees = collections.PublicKey{
 		Mod: *big.NewInt(2),
 		Ein: *big.NewInt(0),
 	}
@@ -51,8 +52,8 @@ func (self ByteArray) Equal(other ByteArray) int {
 }
 
 type Transaction struct {
-	Sender   PublicKey
-	Receiver PublicKey
+	Sender   collections.PublicKey
+	Receiver collections.PublicKey
 	Sign     big.Int
 	Created  time.Time
 
@@ -76,7 +77,7 @@ func (trx *Transaction) Equal(other Transaction) int {
 	return 1
 }
 
-func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
+func GetCoinbase(blockNumber uint64, rec collections.PublicKey) Transaction {
 	var result Transaction
 	result.Sender = RewardCoinbase
 	result.Receiver = rec
@@ -85,7 +86,7 @@ func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
 	return result
 }
 
-func GetFees(block InnerBlock, rec PublicKey) Transaction {
+func GetFees(block InnerBlock, rec collections.PublicKey) Transaction {
 	var result Transaction
 	result.Sender = RewardFees
 	result.Receiver = rec
@@ -205,6 +206,13 @@ type ExtendedBlock struct {
 	Accumulated big.Int
 	BlockNumber uint64
 	previous    *ExtendedBlock
+}
+
+func (self *ExtendedBlock) Previous() *ExtendedBlock {
+	return self.previous
+}
+func (self *ExtendedBlock) SetPrevious(prev *ExtendedBlock) {
+	self.previous = prev
 }
 
 func (inner *InnerBlock) ToHashBlock() HashBlock {

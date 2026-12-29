@@ -1,6 +1,8 @@
-package main
+package node
 
 import (
+	"blocktests/internal/chain"
+	"blocktests/internal/collections"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -13,7 +15,7 @@ type Host struct {
 	Ipaddress net.IP
 	Port      int
 
-	Key   PublicKey
+	Key   collections.PublicKey
 	trust float32
 }
 
@@ -84,7 +86,7 @@ func (sess *Session) HandshakeHost(host *Host) {
 
 }
 
-func (sess *Session) ResendBlock(block *ExtendedBlock) {
+func (sess *Session) ResendBlock(block *chain.ExtendedBlock) {
 	hosts := sess.GetConfirmedHostsList()
 	for _, host := range hosts {
 		sess.lightweightTasks.Go(func() {

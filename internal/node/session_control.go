@@ -1,6 +1,8 @@
-package main
+package node
 
 import (
+	"blocktests/internal/chain"
+	"blocktests/internal/collections"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -15,10 +17,10 @@ import (
 	"time"
 )
 
-type SystemBalances = PersistentMap[PublicKey, uint64]
+type SystemBalances = collections.PersistentMap[collections.PublicKey, uint64]
 type Session struct {
 	myself Host
-	myKey  PrivateKey
+	myKey  collections.PrivateKey
 
 	globalMutex      sync.Mutex
 	mux              *http.ServeMux
@@ -31,17 +33,17 @@ type Session struct {
 	addedHosts     []Host
 	confirmedHosts map[string]Host
 
-	blockStorage map[[32]byte]*ExtendedBlock
+	blockStorage map[[32]byte]*chain.ExtendedBlock
 
-	blocksIncoming  Queue[HashBlock]
-	currentlyMining *InnerBlock
+	blocksIncoming  collections.Queue[chain.HashBlock]
+	currentlyMining *chain.InnerBlock
 
-	transactionsBuffer UnorderedQueue[Transaction]
+	transactionsBuffer collections.UnorderedQueue[chain.Transaction]
 
 	branchMutex         sync.Mutex
-	currentBranch       ExtendedBlock
+	currentBranch       chain.ExtendedBlock
 	currentBalances     SystemBalances
-	transactionsApplied PersistentMap[ByteArray, *struct{}]
+	transactionsApplied collections.PersistentMap[chain.ByteArray, *struct{}]
 }
 
 func (sess *Session) Stop() {
@@ -62,29 +64,29 @@ func (sess *Session) GetConfirmedHostsList() []Host {
 	return hosts
 }
 
-func (sess *Session) SuggestBlock(block *HashBlock) {
+func (sess *Session) SuggestBlock(block *chain.HashBlock) {
 	sess.globalMutex.Lock()
 	sess.blocksIncoming.PushFront(*block)
 	sess.globalMutex.Unlock()
 }
 func (sess *Session) SetDefaults() {
 
-	sess.transactionsBuffer = NewUnorderedQueue(func(trx Transaction) int64 {
+	sess.transactionsBuffer = collections.NewUnorderedQueue(func(trx chain.Transaction) int64 {
 		return big.NewInt(0).And(&trx.Sign, big.NewInt(math.MaxInt64)).Int64()
 	})
-	sess.blocksIncoming = NewQueue[HashBlock]()
+	sess.blocksIncoming = collections.NewQueue[chain.HashBlock]()
 
 	sess.confirmedHosts = make(map[string]Host)
 	sess.addedHosts = make([]Host, 0)
 
-	sess.blockStorage = make(map[[32]byte]*ExtendedBlock, 0)
+	sess.blockStorage = make(map[[32]byte]*chain.ExtendedBlock, 0)
 }
 func NewSession(port int) *Session {
 
 	var result Session
 	result.SetDefaults()
 
-	result.myKey = GeneratePrivate(rand.New(rand.NewPCG(
+	result.myKey = collections.GeneratePrivate(rand.New(rand.NewPCG(
 		uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano()))), 256)
 	result.myself.Key = result.myKey.GetPublic()
 	result.myself.Port = port
@@ -92,13 +94,12 @@ func NewSession(port int) *Session {
 
 	result.mux = http.NewServeMux()
 
-	extGenesis := ExtendedBlock{
-		HashBlock:   Genesis,
+	extGenesis := chain.ExtendedBlock{
+		HashBlock:   chain.Genesis,
 		Accumulated: *big.NewInt(0),
-		previous:    nil,
 	}
 
-	result.currentBalances = NewPersistentMap[PublicKey, uint64]()
+	result.currentBalances = collections.NewPersistentMap[collections.PublicKey, uint64]()
 	result.currentBranch = extGenesis
 	result.blockStorage[extGenesis.CurrHash] = &extGenesis
 
@@ -143,7 +144,7 @@ func (sess *Session) ConfirmHost(other *Host) {
 	sess.globalMutex.Unlock()
 }
 
-func (sess *Session) PropagateOwnBlock(ext *ExtendedBlock) {
+func (sess *Session) PropagateOwnBlock(ext *chain.ExtendedBlock) {
 	sess.globalMutex.Lock()
 
 	wg := sync.WaitGroup{}

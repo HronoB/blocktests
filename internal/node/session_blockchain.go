@@ -1,17 +1,19 @@
-package main
+package node
 
 import (
+	"blocktests/internal/chain"
+	"blocktests/internal/collections"
 	"math/big"
 	"time"
 )
 
-func (sess *Session) GetCurrentBranch() ExtendedBlock {
+func (sess *Session) GetCurrentBranch() chain.ExtendedBlock {
 	defer sess.branchMutex.Unlock()
 	sess.branchMutex.Lock()
 	return sess.currentBranch
 }
 
-func (sess *Session) AppendTransaction(trx *Transaction) {
+func (sess *Session) AppendTransaction(trx *chain.Transaction) {
 	sess.globalMutex.Lock()
 	sess.transactionsBuffer.PushFront(*trx)
 	sess.globalMutex.Unlock()
@@ -28,11 +30,11 @@ func (sess *Session) AbortPrepareTransactions() {
 
 }
 
-func PreValidateTransaction(block *InnerBlock, trx *Transaction) bool {
+func PreValidateTransaction(block *chain.InnerBlock, trx *chain.Transaction) bool {
 	if trx.Created.After(block.Created) {
 		return false
 	}
-	if trx.Created.Before(block.Created.Add(-MaxTransactionTime)) {
+	if trx.Created.Before(block.Created.Add(-chain.MaxTransactionTime)) {
 		return false
 	}
 	transactionDigest := trx.RawHash()
@@ -42,7 +44,7 @@ func PreValidateTransaction(block *InnerBlock, trx *Transaction) bool {
 	return true
 }
 
-func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
+func ValidateAndApplyTransaction(state *SystemBalances, trx *chain.Transaction) bool {
 	balance, ok := state.Get(trx.Sender)
 	if !ok {
 		return false
@@ -59,15 +61,15 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *Transaction) bool {
 	return true
 }
 
-func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
+func ValidateAndApplyBlock(state *SystemBalances, block *chain.ExtendedBlock) bool {
 	if block.IsGenesis() {
 		return true
 	}
 	if len(block.Body) < 2 {
 		return false
 	}
-	feesB := GetFees(block.InnerBlock, block.Body[len(block.Body)-2].Receiver)
-	coinB := GetCoinbase(block.BlockNumber-1, block.Body[len(block.Body)-1].Receiver)
+	feesB := chain.GetFees(block.InnerBlock, block.Body[len(block.Body)-2].Receiver)
+	coinB := chain.GetCoinbase(block.BlockNumber-1, block.Body[len(block.Body)-1].Receiver)
 	if block.Body[len(block.Body)-2].Equal(feesB) != 1 {
 		return false
 	}
@@ -88,8 +90,8 @@ func ValidateAndApplyBlock(state *SystemBalances, block *ExtendedBlock) bool {
 	return true
 }
 
-func (sess *Session) FindEligibleSet(block *InnerBlock) []Transaction {
-	result := make([]Transaction, 0)
+func (sess *Session) FindEligibleSet(block *chain.InnerBlock) []chain.Transaction {
+	result := make([]chain.Transaction, 0)
 	newBalance := sess.currentBalances.Next()
 	var desiredFee uint64 = 100
 
@@ -116,7 +118,7 @@ func (sess *Session) PrepareTransactions() {
 	sess.branchMutex.Lock()
 	sess.globalMutex.Lock()
 
-	var result InnerBlock
+	var result chain.InnerBlock
 
 	result.Version = "0.1"
 	result.Created = time.Now()
@@ -126,14 +128,14 @@ func (sess *Session) PrepareTransactions() {
 	result.Body = sess.FindEligibleSet(&result)
 
 	result.Body = append(result.Body,
-		GetFees(result, sess.myself.Key))
+		chain.GetFees(result, sess.myself.Key))
 	result.Body = append(result.Body,
-		GetCoinbase(sess.currentBranch.BlockNumber, sess.myself.Key))
+		chain.GetCoinbase(sess.currentBranch.BlockNumber, sess.myself.Key))
 
 	sess.currentlyMining = &result
 }
 
-func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
+func (sess *Session) ValidateTransactionsOnRandom(block chain.HashBlock) bool {
 	if len(block.Body) < 2 {
 		return false
 	}
@@ -144,24 +146,24 @@ func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
 	}
 	return true
 }
-func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
+func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 	defer sess.branchMutex.Unlock()
 	defer sess.globalMutex.Unlock()
 	sess.branchMutex.Lock()
 	sess.globalMutex.Lock()
 
-	if block.Status == Invalid {
+	if block.Status == chain.Invalid {
 		return
 	}
 	if block.Accumulated.Cmp(&sess.currentBranch.Accumulated) <= 0 {
 		return
 	}
 	blockPointer := block.CurrHash
-	chain := make([][32]byte, 0)
+	backwardsChain := make([][32]byte, 0)
 	for {
-		chain = append(chain, blockPointer)
+		backwardsChain = append(backwardsChain, blockPointer)
 		fullBlock := sess.blockStorage[blockPointer]
-		if fullBlock.Status == Invalid { // (late) todo: Should probably use epoches
+		if fullBlock.Status == chain.Invalid { // (late) todo: Should probably use epoches
 			break
 		}
 		if fullBlock.IsGenesis() {
@@ -169,22 +171,22 @@ func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 		}
 		blockPointer = fullBlock.PrevHash
 	}
-	if sess.blockStorage[chain[len(chain)-1]].Status == Invalid {
-		for i := range len(chain) {
-			sess.blockStorage[chain[i]].Status = Invalid
+	if sess.blockStorage[backwardsChain[len(backwardsChain)-1]].Status == chain.Invalid {
+		for i := range len(backwardsChain) {
+			sess.blockStorage[backwardsChain[i]].Status = chain.Invalid
 		}
 		return
 	}
 	var balances SystemBalances
-	balances = NewPersistentMap[PublicKey, uint64]()
+	balances = collections.NewPersistentMap[collections.PublicKey, uint64]()
 
-	for i := len(chain) - 1; i >= 0; i-- {
-		valid := ValidateAndApplyBlock(&balances, sess.blockStorage[chain[i]])
+	for i := len(backwardsChain) - 1; i >= 0; i-- {
+		valid := ValidateAndApplyBlock(&balances, sess.blockStorage[backwardsChain[i]])
 		if !valid {
-			sess.blockStorage[chain[i]].Status = Invalid
+			sess.blockStorage[backwardsChain[i]].Status = chain.Invalid
 			return
 		}
-		sess.blockStorage[chain[i]].Status = Valid
+		sess.blockStorage[backwardsChain[i]].Status = chain.Valid
 	}
 
 	sess.currentBranch = *block
@@ -192,30 +194,30 @@ func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 	sess.AbortPrepareTransactions()
 }
 
-func (sess *Session) AddPreValidatedBlock(block *HashBlock) *ExtendedBlock {
+func (sess *Session) AddPreValidatedBlock(block *chain.HashBlock) *chain.ExtendedBlock {
 
-	var extBlock ExtendedBlock
+	var extBlock chain.ExtendedBlock
 	extBlock.HashBlock = *block
 	previous := sess.blockStorage[block.PrevHash]
 
 	accumulatedDiff := big.NewInt(1)
-	accumulatedDiff.Lsh(accumulatedDiff, BlockDifficulty(block.CurrHash))
+	accumulatedDiff.Lsh(accumulatedDiff, chain.BlockDifficulty(block.CurrHash))
 	accumulatedDiff = accumulatedDiff.Add(accumulatedDiff, &previous.Accumulated)
 	extBlock.Accumulated = *accumulatedDiff
 	extBlock.BlockNumber = previous.BlockNumber + 1
-	extBlock.previous = sess.blockStorage[block.PrevHash]
-	extBlock.Status = NotChecked
+	extBlock.SetPrevious(sess.blockStorage[block.PrevHash])
+	extBlock.Status = chain.NotChecked
 
 	sess.blockStorage[extBlock.CurrHash] = &extBlock
 
 	return &extBlock
 }
 
-func (sess *Session) ValidateBlock(block HashBlock) *ExtendedBlock {
+func (sess *Session) ValidateBlock(block chain.HashBlock) *chain.ExtendedBlock {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	if BlockDifficulty(block.CurrHash) < 20 {
+	if chain.BlockDifficulty(block.CurrHash) < 20 {
 		return nil
 	}
 	if !block.ValidateHash() {
