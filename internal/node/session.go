@@ -16,6 +16,7 @@ import (
 )
 
 type SystemBalances = collections.PersistentMap[collections.PublicKey, uint64]
+type SystemTransactions = collections.Treap[*chain.Transaction]
 type Session struct {
 	myself Host
 	myKey  collections.PrivateKey
@@ -41,7 +42,7 @@ type Session struct {
 	branchMutex         sync.Mutex
 	currentBranch       chain.ExtendedBlock
 	currentBalances     SystemBalances
-	transactionsApplied collections.Treap[*chain.Transaction]
+	transactionsApplied SystemTransactions
 }
 
 func (sess *Session) SetDefaults() {

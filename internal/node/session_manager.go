@@ -115,7 +115,8 @@ func (master *SessionController) MineBlocks() {
 		master.session.PropagateOwnBlock(ext)
 
 		master.session.globalMutex.Lock()
-		ValidateAndApplyBlock(&master.session.currentBalances, ext)
+		ValidateAndApplyBlock(&master.session.currentBalances,
+			&master.session.transactionsApplied, ext)
 		master.session.currentBranch = *ext
 		master.session.currentlyMining = nil
 		master.session.globalMutex.Unlock()

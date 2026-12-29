@@ -68,8 +68,9 @@ func BenchmarkTreap() {
 	treap := collections.NewTreap[IntComp]()
 	for range tests {
 		nxt := IntComp(rng.Int())
-		fmt.Println(nxt)
+		fmt.Print(nxt)
 		treap.Insert(nxt)
+		fmt.Print(" ", *treap.Find(nxt), "\n")
 	}
 	sorts := treap.ToSlice()
 	for _, elm := range sorts {

@@ -40,6 +40,21 @@ func (self *TreapNode[T]) Begin() *TreapNode[T] {
 	return self.left.Begin()
 }
 
+func (self *TreapNode[T]) Find(val *T) *TreapNode[T] {
+	if self == nil {
+		return nil
+	}
+	compared := self.value.Compare(*val)
+	if compared == 0 {
+		return self
+	}
+	if compared > 0 {
+		return self.left.Find(val)
+	} else {
+		return self.right.Find(val)
+	}
+}
+
 // all i : RIGTH satisfy i >= value
 func TreapSplit[T OrderedFunc[T]](tree *TreapNode[T], value T, strict bool) (*TreapNode[T], *TreapNode[T]) {
 	if tree == nil {
@@ -89,6 +104,17 @@ func (self *Treap[T]) Remove(val T) {
 		panic("No value found in map")
 	}
 	self.root = TreapMerge(lft, rgt)
+}
+
+func (self *Treap[T]) Find(val T) *T {
+	if self.root == nil {
+		return nil
+	}
+	result := self.root.Find(&val)
+	if result == nil {
+		return nil
+	}
+	return &result.value
 }
 
 func (self *Treap[T]) ToSlice() []T {

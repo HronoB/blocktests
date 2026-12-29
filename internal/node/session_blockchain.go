@@ -32,9 +32,14 @@ func PreValidateTransaction(block *chain.InnerBlock, trx *chain.Transaction) boo
 	return true
 }
 
-func ValidateAndApplyTransaction(state *SystemBalances, trx *chain.Transaction) bool {
+func ValidateAndApplyTransaction(state *SystemBalances, dedup *SystemTransactions,
+	trx *chain.Transaction) bool {
+
 	balance, ok := state.Get(trx.Sender)
 	if !ok {
+		return false
+	}
+	if dedup.Find(trx) != nil {
 		return false
 	}
 	if (trx.Sum+trx.Fee < trx.Sum) || (trx.Sum+trx.Fee < trx.Fee) {
@@ -49,7 +54,9 @@ func ValidateAndApplyTransaction(state *SystemBalances, trx *chain.Transaction) 
 	return true
 }
 
-func ValidateAndApplyBlock(state *SystemBalances, block *chain.ExtendedBlock) bool {
+func ValidateAndApplyBlock(state *SystemBalances, dedup *SystemTransactions,
+	block *chain.ExtendedBlock) bool {
+
 	if block.IsGenesis() {
 		return true
 	}
@@ -65,7 +72,8 @@ func ValidateAndApplyBlock(state *SystemBalances, block *chain.ExtendedBlock) bo
 		return false
 	}
 	for i := range len(block.Body) - 2 {
-		valid := ValidateAndApplyTransaction(state, &block.Body[i])
+		valid := ValidateAndApplyTransaction(state, dedup, &block.Body[i])
+		dedup.Insert(&block.Body[i])
 		if !valid {
 			return false
 		}
@@ -83,6 +91,7 @@ func (sess *Session) FindEligibleSet(block *chain.InnerBlock) []chain.Transactio
 	newBalance := sess.currentBalances.Next()
 	var desiredFee uint64 = 100
 
+	localMap := collections.NewTreap[*chain.Transaction]()
 	for !sess.transactionsBuffer.Empty() {
 		candidate := sess.transactionsBuffer.PopBack()
 		if !PreValidateTransaction(block, &candidate) {
@@ -91,10 +100,17 @@ func (sess *Session) FindEligibleSet(block *chain.InnerBlock) []chain.Transactio
 		if candidate.Fee < desiredFee {
 			continue
 		}
-		if !ValidateAndApplyTransaction(&newBalance, &candidate) {
+		if sess.transactionsApplied.Find(&candidate) != nil {
+			continue
+		}
+		if localMap.Find(&candidate) != nil {
+			continue
+		}
+		if !ValidateAndApplyTransaction(&newBalance, &sess.transactionsApplied, &candidate) {
 			continue
 		}
 		result = append(result, candidate)
+		localMap.Insert(&candidate)
 	}
 
 	return result
@@ -167,9 +183,11 @@ func (sess *Session) ConsiderAsNewMain(block *chain.ExtendedBlock) {
 	}
 	var balances SystemBalances
 	balances = collections.NewPersistentMap[collections.PublicKey, uint64]()
+	appliedAlreaady := collections.NewTreap[*chain.Transaction]()
 
 	for i := len(backwardsChain) - 1; i >= 0; i-- {
-		valid := ValidateAndApplyBlock(&balances, sess.blockStorage[backwardsChain[i]])
+		valid := ValidateAndApplyBlock(&balances, &appliedAlreaady,
+			sess.blockStorage[backwardsChain[i]])
 		if !valid {
 			sess.blockStorage[backwardsChain[i]].Status = chain.Invalid
 			return

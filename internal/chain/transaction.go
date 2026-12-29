@@ -34,7 +34,11 @@ type Transaction struct {
 }
 
 func (trx *Transaction) Compare(other *Transaction) int {
-	return trx.Compare(other)
+	byDate := trx.Created.Compare(other.Created)
+	if byDate != 0 {
+		return byDate
+	}
+	return trx.Sign.Cmp(&other.Sign)
 }
 
 type ByteArray [32]byte
