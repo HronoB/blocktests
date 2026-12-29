@@ -10,6 +10,20 @@ import (
 	"time"
 )
 
+func (sess *Session) HandshakeHandler(w http.ResponseWriter, r *http.Request) {
+
+	var other Host
+	err := json.NewDecoder(r.Body).Decode(&other)
+	if err != nil {
+		return
+	}
+
+	sess.ConfirmHost(&other)
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(sess.myself)
+}
+
 func (sess *Session) TransactionHandler(w http.ResponseWriter, r *http.Request) {
 	var req chain.Transaction
 

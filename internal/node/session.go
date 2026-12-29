@@ -3,8 +3,6 @@ package node
 import (
 	"blocktests/internal/chain"
 	"blocktests/internal/collections"
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -46,29 +44,6 @@ type Session struct {
 	transactionsApplied collections.PersistentMap[chain.ByteArray, *struct{}]
 }
 
-func (sess *Session) Stop() {
-	sess.globalMutex.Lock()
-	sess.alive.Store(0)
-	sess.globalMutex.Unlock()
-}
-
-func (sess *Session) GetConfirmedHostsList() []Host {
-	sess.globalMutex.Lock()
-	hosts := make([]Host, len(sess.confirmedHosts))
-	counter := 0
-	for _, v := range sess.confirmedHosts {
-		hosts[counter] = v
-		counter++
-	}
-	sess.globalMutex.Unlock()
-	return hosts
-}
-
-func (sess *Session) SuggestBlock(block *chain.HashBlock) {
-	sess.globalMutex.Lock()
-	sess.blocksIncoming.PushFront(*block)
-	sess.globalMutex.Unlock()
-}
 func (sess *Session) SetDefaults() {
 
 	sess.transactionsBuffer = collections.NewUnorderedQueue(func(trx chain.Transaction) int64 {
@@ -126,84 +101,4 @@ func (sess *Session) SetHandlers() {
 	go func() {
 		http.ListenAndServe(fmt.Sprintf(":%d", sess.myself.Port), sess.mux)
 	}()
-}
-
-func (sess *Session) SuggestHost(addr net.IP, port int) {
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
-	toAdd := Host{Ipaddress: addr, Port: port}
-	if _, exists := sess.confirmedHosts[toAdd.GetAddress()]; exists {
-		return
-	}
-	sess.addedHosts = append(sess.addedHosts, toAdd)
-}
-
-func (sess *Session) ConfirmHost(other *Host) {
-	sess.globalMutex.Lock()
-	sess.confirmedHosts[other.GetAddress()] = *other
-	sess.globalMutex.Unlock()
-}
-
-func (sess *Session) PropagateOwnBlock(ext *chain.ExtendedBlock) {
-	sess.globalMutex.Lock()
-
-	wg := sync.WaitGroup{}
-	handshakeMutex := sync.Mutex{}
-
-	for _, host := range sess.confirmedHosts {
-		wg.Go(func() {
-			client := http.Client{Timeout: 200 * time.Millisecond}
-			body, _ := json.Marshal(ext.HashBlock)
-			for range 3 {
-
-				_, err := client.Post(host.GetHttp("inbound/spreadblock"),
-					"application/json", bytes.NewReader(body))
-				if err == nil {
-					break
-				}
-
-				handshakeMutex.Lock()
-				sess.HandshakeHost(&host)
-				handshakeMutex.Unlock()
-			}
-		})
-	}
-
-	sess.globalMutex.Unlock()
-	wg.Wait()
-}
-
-func (sess *Session) Maintain() int {
-	sess.globalMutex.Lock()
-	if len(sess.addedHosts) > 0 {
-		toHandshake := &sess.addedHosts[len(sess.addedHosts)-1]
-		sess.addedHosts = sess.addedHosts[:len(sess.addedHosts)-1]
-		sess.globalMutex.Unlock()
-
-		sess.HandshakeHost(toHandshake)
-		return 1
-	}
-	if sess.blocksIncoming.Length() > 0 {
-		toTest := sess.blocksIncoming.PopBack()
-		_, alreadyAdded := sess.blockStorage[toTest.CurrHash]
-		sess.globalMutex.Unlock()
-		if !alreadyAdded {
-			if candidateForMain := sess.ValidateBlock(toTest); candidateForMain != nil {
-				sess.lightweightTasks.Go(func() {
-					sess.ResendBlock(candidateForMain)
-				})
-				sess.ConsiderAsNewMain(candidateForMain)
-			}
-		}
-		return 1
-	}
-	if sess.currentlyMining == nil {
-		sess.globalMutex.Unlock()
-
-		sess.PrepareTransactions()
-
-		return 1
-	}
-	sess.globalMutex.Unlock()
-	return 0
 }

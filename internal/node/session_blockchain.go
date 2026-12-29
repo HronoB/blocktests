@@ -7,18 +7,6 @@ import (
 	"time"
 )
 
-func (sess *Session) GetCurrentBranch() chain.ExtendedBlock {
-	defer sess.branchMutex.Unlock()
-	sess.branchMutex.Lock()
-	return sess.currentBranch
-}
-
-func (sess *Session) AppendTransaction(trx *chain.Transaction) {
-	sess.globalMutex.Lock()
-	sess.transactionsBuffer.PushFront(*trx)
-	sess.globalMutex.Unlock()
-}
-
 func (sess *Session) AbortPrepareTransactions() {
 	if sess.currentlyMining == nil {
 		return
@@ -135,7 +123,7 @@ func (sess *Session) PrepareTransactions() {
 	sess.currentlyMining = &result
 }
 
-func (sess *Session) ValidateTransactionsOnRandom(block chain.HashBlock) bool {
+func PreValidateBlock(block chain.HashBlock) bool {
 	if len(block.Body) < 2 {
 		return false
 	}
@@ -233,7 +221,7 @@ func (sess *Session) ValidateBlock(block chain.HashBlock) *chain.ExtendedBlock {
 	if previous.Created.After(block.Created) {
 		return nil
 	}
-	if !sess.ValidateTransactionsOnRandom(block) {
+	if !PreValidateBlock(block) {
 		return nil
 	}
 
