@@ -33,6 +33,10 @@ type Transaction struct {
 	Fee uint64
 }
 
+func (trx *Transaction) Compare(other *Transaction) int {
+	return trx.Compare(other)
+}
+
 type ByteArray [32]byte
 
 func (self ByteArray) Hash() uint64 {

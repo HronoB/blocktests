@@ -48,8 +48,40 @@ func BenchmarkKeys() {
 
 }
 
+type IntComp int
+
+func (self IntComp) Compare(other IntComp) int {
+	if self == other {
+		return 0
+	}
+	if self > other {
+		return 1
+	}
+	return -1
+}
+func BenchmarkTreap() {
+
+	pcg := rand.NewPCG(uint64(time.Now().Nanosecond()), uint64(time.Now().Nanosecond()))
+	rng := rand.New(pcg)
+	tests := 10
+
+	treap := collections.NewTreap[IntComp]()
+	for range tests {
+		nxt := IntComp(rng.Int())
+		fmt.Println(nxt)
+		treap.Insert(nxt)
+	}
+	sorts := treap.ToSlice()
+	for _, elm := range sorts {
+		fmt.Print(elm, " ")
+	}
+	fmt.Println()
+
+}
+
 func main() {
 
+	BenchmarkTreap()
 	BenchmarkKeys()
 
 	wg := sync.WaitGroup{}

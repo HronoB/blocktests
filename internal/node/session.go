@@ -41,7 +41,7 @@ type Session struct {
 	branchMutex         sync.Mutex
 	currentBranch       chain.ExtendedBlock
 	currentBalances     SystemBalances
-	transactionsApplied collections.PersistentMap[chain.ByteArray, *struct{}]
+	transactionsApplied collections.Treap[*chain.Transaction]
 }
 
 func (sess *Session) SetDefaults() {
@@ -55,6 +55,9 @@ func (sess *Session) SetDefaults() {
 	sess.addedHosts = make([]Host, 0)
 
 	sess.blockStorage = make(map[[32]byte]*chain.ExtendedBlock, 0)
+
+	sess.currentBalances = collections.NewPersistentMap[collections.PublicKey, uint64]()
+	sess.transactionsApplied = collections.NewTreap[*chain.Transaction]()
 }
 func NewSession(port int) *Session {
 
@@ -74,7 +77,6 @@ func NewSession(port int) *Session {
 		Accumulated: *big.NewInt(0),
 	}
 
-	result.currentBalances = collections.NewPersistentMap[collections.PublicKey, uint64]()
 	result.currentBranch = extGenesis
 	result.blockStorage[extGenesis.CurrHash] = &extGenesis
 
