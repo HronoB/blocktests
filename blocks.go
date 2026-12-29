@@ -61,7 +61,7 @@ func GetCoinbase(blockNumber uint64, rec PublicKey) Transaction {
 	result.Sender = RewardCoinbase
 	result.Receiver = rec
 	result.Fee = 0
-	result.Sum = 100_000 / (blockNumber + 100)
+	result.Sum = 100_000 / (blockNumber + 10)
 	return result
 }
 
@@ -84,26 +84,10 @@ func (trx *Transaction) RawHash() [32]byte {
 	buffer = append(buffer, trx.Receiver.Mod.Bytes()...)
 	buffer = append(buffer, trx.Receiver.Ein.Bytes()...)
 
-	buffer = append(buffer, trx.Created.String()...)
+	buffer = binary.LittleEndian.AppendUint64(buffer, uint64(trx.Created.Unix()))
 
 	buffer = binary.LittleEndian.AppendUint64(buffer, trx.Sum)
 	buffer = binary.LittleEndian.AppendUint64(buffer, trx.Fee)
-
-	return sha256.Sum256(buffer)
-}
-
-func GetTrxHashV1(trx *Transaction) [32]byte {
-	buffer := make([]byte, 0)
-
-	buffer = append(buffer, trx.Sender.Mod.Bytes()...)
-	buffer = append(buffer, trx.Sender.Ein.Bytes()...)
-	buffer = append(buffer, trx.Receiver.Mod.Bytes()...)
-	buffer = append(buffer, trx.Receiver.Ein.Bytes()...)
-
-	buffer = append(buffer, trx.Sign.Bytes()...)
-	buffer = append(buffer, trx.Created.String()...)
-	binary.LittleEndian.AppendUint64(buffer, trx.Sum)
-	binary.LittleEndian.AppendUint64(buffer, trx.Fee)
 
 	return sha256.Sum256(buffer)
 }
@@ -121,7 +105,8 @@ type InnerBlock struct {
 func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 	buffer := make([]byte, 0)
 	buffer = append(buffer, []byte(block.Version)...)
-	buffer = append(buffer, []byte(block.Created.String())...)
+
+	buffer = binary.LittleEndian.AppendUint64(buffer, uint64(block.Created.Unix()))
 
 	binary.LittleEndian.AppendUint32(buffer, uint32(block.Difficulty))
 
@@ -132,7 +117,7 @@ func GetInnerBlockHashV1(block *InnerBlock) [32]byte {
 
 	var trxs [32]byte
 	for i := range len(block.Body) {
-		hsh := GetTrxHashV1(&block.Body[i])
+		hsh := block.Body[i].RawHash()
 		for j := range 32 {
 			trxs[j] ^= hsh[i]
 		}

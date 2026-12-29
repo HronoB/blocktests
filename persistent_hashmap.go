@@ -53,7 +53,7 @@ func (self *HashMap[Key, Value]) Set(key Key, val Value) {
 			self.buckets[hsh][ix].second = val
 		}
 	}
-	arr = append(arr, MakePair(key, val))
+	self.buckets[hsh] = append(arr, MakePair(key, val))
 }
 
 type PersistentMap[Key Hashable[Key], Value any] struct {

@@ -18,6 +18,9 @@ func (sess *Session) AppendTransaction(trx *Transaction) {
 }
 
 func (sess *Session) AbortPrepareTransactions() {
+	if sess.currentlyMining == nil {
+		return
+	}
 	for i := range len(sess.currentlyMining.Body) {
 		sess.transactionsBuffer.PushBack(sess.currentlyMining.Body[i])
 	}
@@ -128,7 +131,10 @@ func (sess *Session) PrepareTransactions() {
 }
 
 func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
-	for i := range len(block.Body) {
+	if len(block.Body) < 2 {
+		return false
+	}
+	for i := range len(block.Body) - 2 {
 		if !PreValidateTransaction(&block.InnerBlock, &block.Body[i]) {
 			return false
 		}
@@ -137,7 +143,9 @@ func (sess *Session) ValidateTransactionsOnRandom(block HashBlock) bool {
 }
 func (sess *Session) ConsiderAsNewMain(block *ExtendedBlock) {
 	defer sess.branchMutex.Unlock()
+	defer sess.globalMutex.Unlock()
 	sess.branchMutex.Lock()
+	sess.globalMutex.Lock()
 
 	if block.Status == Invalid {
 		return

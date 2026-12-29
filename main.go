@@ -18,21 +18,21 @@ func main() {
 	wg := sync.WaitGroup{}
 
 	parall := 5
-	sessions := make([]Session, parall)
+	controllers := make([]SessionController, parall)
 	for i := range parall {
-		sessions[i] = *NewSession(8082 + i)
+		controllers[i].session = NewSession(8082 + i)
 	}
 
 	master1 := NewSession(8080)
 	master2 := NewSession(8081)
 
-	controllers := make([]SessionController, parall)
 	for i := range parall {
 		command := "echo " + strconv.Itoa(i) + "\n" +
 			"add-host 127.0.0.1 8080" + "\n"
 		reader := bytes.NewReader([]byte(command))
 
-		controllers[i] = CreateMaintainedSession(&sessions[i], reader, NullWriter{})
+		controllers[i] =
+			CreateMaintainedSession(controllers[i].session, reader, NullWriter{})
 	}
 
 	controller1 := CreateMaintainedSession(master1, os.Stdin, os.Stdout)

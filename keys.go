@@ -14,7 +14,6 @@ type PrivateKey struct {
 }
 type PublicKey struct {
 	Mod, Ein big.Int
-	hash     uint64
 }
 
 func (key PublicKey) Equal(other PublicKey) int {
@@ -27,19 +26,18 @@ func (key PublicKey) Equal(other PublicKey) int {
 	return 1
 }
 
-func (key PublicKey) Hash() uint64 {
-	return key.hash
+func (key PublicKey) Hash() uint64 { //(late) todo: Probably extremely slow
+	m1 := big.NewInt(0).SetUint64(^uint64(0))
+	m2 := big.NewInt(0).SetUint64(^uint64(0))
+	m1.And(m1, &key.Ein)
+	m2.And(m2, &key.Mod)
+	return m1.Uint64() ^ m2.Uint64()
 }
 
 func (key *PrivateKey) GetPublic() PublicKey {
 	var result PublicKey
 	result.Ein = *big.NewInt(0).Set(key.e)
 	result.Mod = *big.NewInt(0).Set(key.n)
-	m1 := big.NewInt(1).SetUint64(^uint64(0))
-	m2 := big.NewInt(1).SetUint64(^uint64(0))
-	m1.And(m1, &result.Ein)
-	m2.And(m2, &result.Mod)
-	result.hash = m1.Uint64() ^ m2.Uint64()
 	return result
 }
 

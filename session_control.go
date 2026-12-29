@@ -48,6 +48,18 @@ func (sess *Session) Stop() {
 	sess.globalMutex.Unlock()
 }
 
+func (sess *Session) GetConfirmedHostsList() []Host {
+	sess.globalMutex.Lock()
+	hosts := make([]Host, len(sess.confirmedHosts))
+	counter := 0
+	for _, v := range sess.confirmedHosts {
+		hosts[counter] = v
+		counter++
+	}
+	sess.globalMutex.Unlock()
+	return hosts
+}
+
 func (sess *Session) SuggestBlock(block *HashBlock) {
 	sess.globalMutex.Lock()
 	sess.blocksIncoming.PushFront(*block)
@@ -60,7 +72,7 @@ func (sess *Session) SetDefaults() {
 	})
 	sess.blocksIncoming = NewQueue[HashBlock]()
 
-	sess.confirmedHosts = make(map[string]Host, 0)
+	sess.confirmedHosts = make(map[string]Host)
 	sess.addedHosts = make([]Host, 0)
 
 	sess.blockStorage = make(map[[32]byte]*ExtendedBlock, 0)
@@ -114,13 +126,13 @@ func (sess *Session) SetHandlers() {
 }
 
 func (sess *Session) SuggestHost(addr net.IP, port int) {
+	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 	toAdd := Host{Ipaddress: addr, Port: port}
 	if _, exists := sess.confirmedHosts[toAdd.GetAddress()]; exists {
 		return
 	}
 	sess.addedHosts = append(sess.addedHosts, toAdd)
-	sess.globalMutex.Unlock()
 }
 
 func (sess *Session) ConfirmHost(other *Host) {
@@ -177,9 +189,7 @@ func (sess *Session) Maintain() int {
 				sess.lightweightTasks.Go(func() {
 					sess.ResendBlock(candidateForMain)
 				})
-				sess.globalMutex.Lock()
 				sess.ConsiderAsNewMain(candidateForMain)
-				sess.globalMutex.Unlock()
 			}
 		}
 		return 1

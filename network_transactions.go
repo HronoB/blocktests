@@ -94,11 +94,7 @@ func (sess *Session) RequestMainChainHandler(w http.ResponseWriter, r *http.Requ
 }
 
 func (sess *Session) ShareOtherHostsHandler(w http.ResponseWriter, r *http.Request) {
-
-	defer sess.globalMutex.Unlock()
-	sess.globalMutex.Lock()
-
-	json.NewEncoder(w).Encode(sess.confirmedHosts)
+	json.NewEncoder(w).Encode(sess.GetConfirmedHostsList())
 }
 
 type JsonSystemInfo struct {
