@@ -67,7 +67,7 @@ func NewSession(port int) *Session {
 	result.SetDefaults()
 
 	result.myKey = collections.GeneratePrivate(rand.New(rand.NewPCG(
-		uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano()))), 256)
+		uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano()))), 256/8)
 	result.myself.Key = result.myKey.GetPublic()
 	result.myself.Port = port
 	result.myself.Ipaddress = net.ParseIP("127.0.0.1")

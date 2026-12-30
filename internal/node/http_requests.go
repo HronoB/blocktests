@@ -63,7 +63,6 @@ func (sess *Session) RepairHangingBlocks() {
 	hosts := sess.GetConfirmedHostsList()
 
 	gossipSize := min(len(hosts), max(4, len(hosts)/5))
-	quorumSize := (gossipSize + 1) / 2
 
 	localRandom := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano())))
 
@@ -103,20 +102,10 @@ func (sess *Session) RepairHangingBlocks() {
 			})
 		}
 		wg.Wait()
-		trustLevels := make(map[[32]byte]int)
-		for i := range allPools {
-			for j := range allPools[i] {
-				trustLevels[allPools[i][j].CurrHash] += 1
-			}
-		}
 		currentlyChecking := make(map[[32]byte]*chain.HashBlock, 0)
 		for i := range allPools {
 			for j := range allPools[i] {
-				if trustLevels[allPools[i][j].CurrHash] < quorumSize {
-					continue
-				}
 				currentlyChecking[allPools[i][j].CurrHash] = &allPools[i][j]
-				trustLevels[allPools[i][j].CurrHash] = 0
 			}
 		}
 		hanging = make([]chain.HashBlock, 0)
@@ -134,12 +123,15 @@ func (sess *Session) RepairHangingBlocks() {
 			}
 		}
 		sess.globalMutex.Lock()
-		for ix := range hanging {
-			if _, ok := sess.blockStorage[hanging[ix].CurrHash]; ok {
-				justified[hanging[ix].CurrHash] = &hanging[ix]
-				hanging[ix], hanging[len(hanging)-1] = hanging[len(hanging)-1], hanging[ix]
-				hanging = hanging[:len(hanging)-1]
+		for ix := 0; ix < len(hanging); {
+			if _, ok := sess.blockStorage[hanging[ix].CurrHash]; !ok {
+				ix++
+				continue
 			}
+			justice := hanging[ix]
+			justified[hanging[ix].CurrHash] = &justice
+			hanging[ix], hanging[len(hanging)-1] = hanging[len(hanging)-1], hanging[ix]
+			hanging = hanging[:len(hanging)-1]
 		}
 		sess.globalMutex.Unlock()
 	}

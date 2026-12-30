@@ -73,23 +73,25 @@ func (trx *Transaction) Equal(other Transaction) int {
 	return 1
 }
 
-func (trx *Transaction) RawHash() [32]byte {
+func (trx *Transaction) RawHash(salt uint64) [32]byte {
 	buffer := make([]byte, 0)
 	buffer = append(buffer, trx.Sender.Mod.Bytes()...)
 	buffer = append(buffer, trx.Sender.Ein.Bytes()...)
 	buffer = append(buffer, trx.Receiver.Mod.Bytes()...)
 	buffer = append(buffer, trx.Receiver.Ein.Bytes()...)
 
-	buffer = binary.LittleEndian.AppendUint64(buffer, uint64(trx.Created.Unix()))
+	buffer = binary.LittleEndian.AppendUint64(buffer, uint64(trx.Created.UnixNano()))
 
 	buffer = binary.LittleEndian.AppendUint64(buffer, trx.Sum)
 	buffer = binary.LittleEndian.AppendUint64(buffer, trx.Fee)
+
+	buffer = binary.LittleEndian.AppendUint64(buffer, salt)
 
 	return sha256.Sum256(buffer)
 }
 
 func (trx *Transaction) Digest() big.Int {
-	rawHash := trx.RawHash()
+	rawHash := trx.RawHash(0)
 	result := big.NewInt(0).SetBytes(rawHash[:])
 
 	result.Mod(result, &trx.Sender.Mod)

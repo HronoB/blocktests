@@ -56,14 +56,6 @@ func ValidateAndApplyTransaction(state *SystemBalances, dedup *SystemTransaction
 
 func ValidateThenApplyBlock(state *SystemBalances, dedup *SystemTransactions,
 	block *chain.ExtendedBlock) bool {
-	for !dedup.Empty() {
-		oldest := *dedup.Begin()
-		if oldest.Created.Before(block.Created.Add(-chain.MaxTransactionTime)) {
-			dedup.Remove(oldest)
-		} else {
-			break
-		}
-	}
 	tempDedup := collections.NewTreap[*chain.Transaction]()
 	tempBalance := state.Next()
 
@@ -99,6 +91,14 @@ func ValidateThenApplyBlock(state *SystemBalances, dedup *SystemTransactions,
 	tempBalance.Compress(nil)
 	for _, elem := range tempDedup.ToSlice() {
 		dedup.Insert(elem)
+	}
+	for !dedup.Empty() {
+		oldest := *dedup.Begin()
+		if oldest.Created.Before(block.Created.Add(-chain.MaxTransactionTime)) {
+			dedup.Remove(oldest)
+		} else {
+			break
+		}
 	}
 
 	return true

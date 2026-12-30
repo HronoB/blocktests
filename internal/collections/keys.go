@@ -45,12 +45,15 @@ func (key *PrivateKey) Sign(digest *big.Int) *big.Int {
 	return BigIntPower(nDigest, key.d, key.n)
 }
 func (key *PublicKey) Validate(digest []byte, sign *big.Int) int {
+	if key.Mod.BitLen() == 0 || key.Mod.Cmp(sign) < 0 {
+		return 0
+	}
 	nDigest := big.NewInt(0).SetBytes(digest)
 	val := BigIntPower(sign, &key.Ein, &key.Mod)
-	if nDigest.Cmp(val) == 0 {
-		return 1
+	if nDigest.Cmp(val) != 0 {
+		return 0
 	}
-	return 0
+	return 1
 }
 
 func GeneratePrivate(rand2 *rand.Rand, bytes int) PrivateKey {
