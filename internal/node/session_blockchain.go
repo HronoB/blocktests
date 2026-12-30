@@ -111,6 +111,9 @@ func (sess *Session) FindEligibleSet(block *chain.InnerBlock) []chain.Transactio
 
 	localMap := collections.NewTreap[*chain.Transaction]()
 	for !sess.transactionsBuffer.Empty() {
+		if len(result)+2 == chain.MaxTransactionsInBlock {
+			break
+		}
 		candidate := sess.transactionsBuffer.PopBack()
 		if !PreValidateTransaction(block, &candidate) {
 			continue
@@ -251,7 +254,10 @@ func (sess *Session) ValidateBlock(block chain.HashBlock) *chain.ExtendedBlock {
 	defer sess.globalMutex.Unlock()
 	sess.globalMutex.Lock()
 
-	if chain.BlockDifficulty(block.CurrHash) < 20 {
+	if block.Difficulty < 20 { //todo: dynamic difficulty
+		return nil
+	}
+	if chain.BlockDifficulty(block.CurrHash) < block.Difficulty {
 		return nil
 	}
 	if !block.ValidateHash() {

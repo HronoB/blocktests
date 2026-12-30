@@ -19,6 +19,10 @@ var (
 	}
 )
 
+var (
+	MaxTransactionsInBlock = 256
+)
+
 func GetCoinbase(blockNumber uint64, rec collections.PublicKey) Transaction {
 	var result Transaction
 	result.Sender = RewardCoinbase

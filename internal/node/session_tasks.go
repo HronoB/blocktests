@@ -50,12 +50,12 @@ func (sess *Session) Stop() {
 func (sess *Session) Maintain() int {
 	sess.globalMutex.Lock()
 	if len(sess.addedHosts) > 0 {
-		toHandshake := &sess.addedHosts[len(sess.addedHosts)-1]
+		toHandshake := sess.addedHosts[len(sess.addedHosts)-1]
 		sess.addedHosts = sess.addedHosts[:len(sess.addedHosts)-1]
 		sess.globalMutex.Unlock()
 
 		if toHandshake.GetAddress() != sess.myself.GetAddress() {
-			sess.HandshakeHost(toHandshake)
+			sess.HandshakeHost(&toHandshake)
 		}
 		return 1
 	}
